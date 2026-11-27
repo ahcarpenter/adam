@@ -8,6 +8,7 @@ import {
 } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
 import { type Env, parseEnv } from "#lib/env";
+import { ensureErrorTracking } from "#lib/error-tracking";
 import { ensureLogger } from "#lib/logger";
 import { ensureMetrics } from "#lib/metrics";
 import { observeRateLimit } from "#lib/observed-auth";
@@ -15,6 +16,7 @@ import { vercelSignIn } from "#lib/vercel-sign-in";
 
 ensureLogger();
 ensureMetrics();
+ensureErrorTracking();
 
 const env = parseEnv();
 
