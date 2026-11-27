@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import winston from "winston";
 import {
   anonymousRetentionSeconds,
+  anonymousUser,
   expireAnonymousSession,
   onAnonymousTurnEnded,
+  saveAnonymousMemory,
 } from "./anonymous-expiry";
 import { validEnv } from "./env.fixtures";
 
@@ -13,19 +15,6 @@ import { validEnv } from "./env.fixtures";
 // document keeps it, or whether the search index drops an expired memory.
 
 type Command = (string | number)[];
-
-/** Redis glob to RegExp, honoring `\` escapes as SCAN's MATCH does. */
-function glob(pattern: string): RegExp {
-  let source = "";
-  for (let i = 0; i < pattern.length; i++) {
-    const char = pattern[i] as string;
-    if (char === "\\") source += `\\${pattern[++i]}`;
-    else if (char === "*") source += ".*";
-    else if (char === "?") source += ".";
-    else source += char.replace(/[.+^${}()|[\]]/g, "\\$&");
-  }
-  return new RegExp(`^${source}$`);
-}
 
 /**
  * Upstash answers in base64 only when the request asks for it with
@@ -38,28 +27,51 @@ function encoder(headers: HeadersInit | undefined) {
 }
 
 /**
- * Stands in for Upstash's REST endpoint: answers SCAN over `keyspace` two
- * keys a page, encoded as the request asks, and records everything sent.
+ * Stands in for Upstash's REST endpoint over a keyspace of sets: answers
+ * SADD and SMEMBERS from `sets`, encoded as the request asks, and records
+ * every request and command sent, with the path it was sent to. A command
+ * that walks the keyspace, such as SCAN or KEYS, fails, so no test passes by
+ * reading the whole database.
  */
-function stubUpstash(keyspace: string[]) {
+function stubUpstash(sets: Record<string, string[]> = {}) {
+  const store = new Map(
+    Object.entries(sets).map(([key, members]) => [key, new Set(members)]),
+  );
   const commands: Command[] = [];
+  const requests: { path: string; commands: Command[] }[] = [];
+  let roundTrips = 0;
   const answer = (command: Command, encode: (value: string) => string) => {
     commands.push(command);
-    if (String(command[0]).toUpperCase() !== "SCAN") return { result: 1 };
-    const start = Number(command[1]);
-    const matching = keyspace.filter((key) =>
-      glob(String(command[3])).test(key),
-    );
-    const next = start + 2 < matching.length ? String(start + 2) : "0";
-    return {
-      result: [encode(next), matching.slice(start, start + 2).map(encode)],
-    };
+    const [name, key, ...rest] = command.map(String);
+    switch (name?.toUpperCase()) {
+      case "SADD": {
+        const members = store.get(key as string) ?? new Set();
+        store.set(key as string, members);
+        for (const member of rest) members.add(member);
+        return { result: rest.length };
+      }
+      case "SMEMBERS":
+        return { result: [...(store.get(key as string) ?? [])].map(encode) };
+      case "EXPIRE":
+        return { result: store.has(key as string) ? 1 : 0 };
+      case "JSON.SET":
+        return { result: "OK" };
+      default:
+        return { error: `ERR the stub does not answer ${name}` };
+    }
   };
   vi.stubGlobal(
     "fetch",
-    async (_url: unknown, init: { body: string; headers?: HeadersInit }) => {
+    async (url: unknown, init: { body: string; headers?: HeadersInit }) => {
+      roundTrips++;
       const encode = encoder(init.headers);
       const body = JSON.parse(init.body) as Command | Command[];
+      requests.push({
+        path: new URL(String(url)).pathname,
+        commands: Array.isArray(body[0])
+          ? (body as Command[])
+          : [body as Command],
+      });
       return Response.json(
         Array.isArray(body[0])
           ? (body as Command[]).map((command) => answer(command, encode))
@@ -69,6 +81,8 @@ function stubUpstash(keyspace: string[]) {
   );
   return {
     commands,
+    requests,
+    roundTrips: () => roundTrips,
     /** Each key given an expiry, with the seconds it was given. */
     expiries: () =>
       Object.fromEntries(
@@ -99,19 +113,26 @@ function session(id: string, auth: Partial<Auth>) {
   >[0];
 }
 
-const keyspace = [
-  "agentkit:chat:session-a:session-a",
-  "agentkit:memory:session-a:m1",
-  "agentkit:memory:session-a:m2",
-  "agentkit:memory:session-a:m3",
-  // Everything below belongs to someone else.
-  "agentkit:chat:session-b:session-b",
-  "agentkit:memory:session-b:m1",
-  "agentkit:memory:session-ab:m1",
-  "agentkit:chat:user-7:session-a",
-  "agentkit:memory:user-7:m1",
-  "documents:1",
-];
+const anonymousSession = (id: string) =>
+  session(id, { current: anonymous, initiator: anonymous });
+
+/** The memory keys each anonymous session recorded, as the tool leaves them. */
+const recorded = {
+  "adam:session-memory-keys:session-a": [
+    "agentkit:memory:session-a:m1",
+    "agentkit:memory:session-a:m2",
+    "agentkit:memory:session-a:m3",
+  ],
+  "adam:session-memory-keys:session-b": ["agentkit:memory:session-b:m1"],
+  "adam:session-memory-keys:session-ab": ["agentkit:memory:session-ab:m1"],
+};
+
+/** Every caller that is not anonymous, which must cost nothing. */
+const identified = [
+  ["a signed-in user", principal("user-7", "user")],
+  ["the Vercel team's service principal", principal("team", "service")],
+  ["the app's own runtime principal", principal("eve:app", "runtime")],
+] as const;
 
 beforeEach(() => {
   for (const [key, value] of Object.entries(validEnv)) vi.stubEnv(key, value);
@@ -123,44 +144,148 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("saveAnonymousMemory", () => {
+  it("saves the memory, records it and gives both 24 hours, in one transaction", async () => {
+    const upstash = stubUpstash();
+    vi.spyOn(Date, "now").mockReturnValue(1_700_000_000_000);
+
+    const id = await saveAnonymousMemory("session-a", "prefers oolong");
+
+    const key = `agentkit:memory:session-a:${id}`;
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(upstash.requests).toEqual([
+      {
+        path: "/multi-exec",
+        commands: [
+          [
+            "JSON.SET",
+            key,
+            "$",
+            JSON.stringify({
+              text: "prefers oolong",
+              userId: "session-a",
+              createdAt: 1_700_000_000_000,
+            }),
+          ],
+          ["sadd", "adam:session-memory-keys:session-a", key],
+          ["expire", key, 86_400],
+          ["expire", "adam:session-memory-keys:session-a", 86_400],
+        ],
+      },
+    ]);
+  });
+
+  it("gives every memory its own id", async () => {
+    stubUpstash();
+
+    const ids = await Promise.all([
+      saveAnonymousMemory("session-a", "one"),
+      saveAnonymousMemory("session-a", "two"),
+    ]);
+
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  // Upstash applies a transaction whole or not at all, so a failure cannot
+  // leave a memory outside its session's set. What adam must not do is
+  // write the memory any other way, or report a failed save as saved.
+  it("fails the save, having sent nothing outside the transaction, when the transaction fails", async () => {
+    const paths: string[] = [];
+    vi.stubGlobal("fetch", async (url: unknown) => {
+      paths.push(new URL(String(url)).pathname);
+      return Response.json({ error: "ERR unavailable" }, { status: 400 });
+    });
+
+    await expect(
+      saveAnonymousMemory("session-a", "prefers oolong"),
+    ).rejects.toThrow("ERR unavailable");
+    expect(paths).toEqual(["/multi-exec"]);
+  });
+});
+
+describe("anonymousUser", () => {
+  it("is the session id for an anonymous turn, with `:` replaced as the extension does", () => {
+    expect(anonymousUser(anonymousSession("tenant:s1"))).toBe("tenant_s1");
+  });
+
+  it("is the session id for an anonymous turn on a signed-in caller's session", () => {
+    expect(
+      anonymousUser(
+        session("session-a", {
+          current: anonymous,
+          initiator: principal("user-7", "user"),
+        }),
+      ),
+    ).toBe("session-a");
+  });
+
+  it.each(identified)("is null for %s", (_name, caller) => {
+    expect(
+      anonymousUser(
+        session("session-a", { current: caller, initiator: caller }),
+      ),
+    ).toBeNull();
+  });
+
+  it("is null for a session with no caller", () => {
+    expect(anonymousUser(session("session-a", {}))).toBeNull();
+  });
+});
+
 describe("expireAnonymousSession", () => {
   it("is a 24-hour retention", () => {
     expect(anonymousRetentionSeconds).toBe(86_400);
   });
 
-  it("gives an anonymous session's chat history and every memory 24 hours", async () => {
-    const upstash = stubUpstash(keyspace);
+  it("gives an anonymous session's chat history, every memory and its record 24 hours", async () => {
+    const upstash = stubUpstash(recorded);
 
-    await expireAnonymousSession(
-      session("session-a", { current: anonymous, initiator: anonymous }),
-    );
+    await expireAnonymousSession(anonymousSession("session-a"));
 
     expect(upstash.expiries()).toEqual({
       "agentkit:chat:session-a:session-a": 86_400,
+      "adam:session-memory-keys:session-a": 86_400,
       "agentkit:memory:session-a:m1": 86_400,
       "agentkit:memory:session-a:m2": 86_400,
       "agentkit:memory:session-a:m3": 86_400,
     });
   });
 
+  // The cost this design exists for: it reads one session's record, never
+  // the keyspace, so other sessions' data adds nothing.
+  it("costs 2 round trips and 3 commands plus one per memory, whatever the database holds", async () => {
+    const crowded: Record<string, string[]> = { ...recorded };
+    for (let i = 0; i < 10_000; i++) {
+      crowded[`adam:session-memory-keys:other-${i}`] = [
+        `agentkit:memory:other-${i}:m1`,
+      ];
+    }
+    const upstash = stubUpstash(crowded);
+
+    await expireAnonymousSession(anonymousSession("session-a"));
+
+    expect(upstash.roundTrips()).toBe(2);
+    expect(upstash.commands).toHaveLength(3 + 3);
+    expect(upstash.commands[0]).toEqual([
+      "smembers",
+      "adam:session-memory-keys:session-a",
+    ]);
+  });
+
   it("expires the chat history of a session that saved no memory", async () => {
-    const upstash = stubUpstash(keyspace);
+    const upstash = stubUpstash(recorded);
 
-    await expireAnonymousSession(
-      session("session-b2", { current: anonymous, initiator: anonymous }),
-    );
+    await expireAnonymousSession(anonymousSession("session-b2"));
 
+    expect(upstash.roundTrips()).toBe(2);
     expect(upstash.expiries()).toEqual({
       "agentkit:chat:session-b2:session-b2": 86_400,
+      "adam:session-memory-keys:session-b2": 86_400,
     });
   });
 
-  it.each([
-    ["a signed-in user", principal("user-7", "user")],
-    ["the Vercel team's service principal", principal("team", "service")],
-    ["the app's own runtime principal", principal("eve:app", "runtime")],
-  ])("sends nothing for %s", async (_name, caller) => {
-    const upstash = stubUpstash(keyspace);
+  it.each(identified)("sends nothing for %s", async (_name, caller) => {
+    const upstash = stubUpstash(recorded);
 
     await expireAnonymousSession(
       session("session-a", { current: caller, initiator: caller }),
@@ -170,7 +295,7 @@ describe("expireAnonymousSession", () => {
   });
 
   it("sends nothing for a signed-in turn on a session an anonymous caller started", async () => {
-    const upstash = stubUpstash(keyspace);
+    const upstash = stubUpstash(recorded);
 
     await expireAnonymousSession(
       session("session-a", {
@@ -183,7 +308,7 @@ describe("expireAnonymousSession", () => {
   });
 
   it("sends nothing for a session with no caller", async () => {
-    const upstash = stubUpstash(keyspace);
+    const upstash = stubUpstash(recorded);
 
     await expireAnonymousSession(session("session-a", {}));
 
@@ -191,7 +316,7 @@ describe("expireAnonymousSession", () => {
   });
 
   it("expires only the session-keyed data of an anonymous turn on a signed-in caller's session", async () => {
-    const upstash = stubUpstash(keyspace);
+    const upstash = stubUpstash(recorded);
 
     await expireAnonymousSession(
       session("session-a", {
@@ -202,6 +327,7 @@ describe("expireAnonymousSession", () => {
 
     expect(Object.keys(upstash.expiries())).toEqual([
       "agentkit:chat:session-a:session-a",
+      "adam:session-memory-keys:session-a",
       "agentkit:memory:session-a:m1",
       "agentkit:memory:session-a:m2",
       "agentkit:memory:session-a:m3",
@@ -209,7 +335,7 @@ describe("expireAnonymousSession", () => {
   });
 
   it("falls back to the initiator when the turn has no caller of its own", async () => {
-    const upstash = stubUpstash(keyspace);
+    const upstash = stubUpstash(recorded);
 
     await expireAnonymousSession(
       session("session-b", { initiator: anonymous }),
@@ -217,48 +343,70 @@ describe("expireAnonymousSession", () => {
 
     expect(Object.keys(upstash.expiries())).toEqual([
       "agentkit:chat:session-b:session-b",
+      "adam:session-memory-keys:session-b",
       "agentkit:memory:session-b:m1",
     ]);
   });
 
-  it("cannot reach another caller's keys through glob characters in a session id", async () => {
-    const upstash = stubUpstash([...keyspace, "agentkit:memory:*:m9"]);
+  it("reaches no other caller's keys through glob characters in a session id", async () => {
+    const upstash = stubUpstash({
+      ...recorded,
+      "adam:session-memory-keys:*": ["agentkit:memory:*:m9"],
+    });
 
-    await expireAnonymousSession(
-      session("*", { current: anonymous, initiator: anonymous }),
-    );
+    await expireAnonymousSession(anonymousSession("*"));
 
     expect(upstash.expiries()).toEqual({
       "agentkit:chat:*:*": 86_400,
+      "adam:session-memory-keys:*": 86_400,
       "agentkit:memory:*:m9": 86_400,
     });
   });
 
   it("replaces the key separator in a session id, as the extension does", async () => {
-    const upstash = stubUpstash(["agentkit:memory:tenant_s1:m1"]);
+    const upstash = stubUpstash({
+      "adam:session-memory-keys:tenant_s1": ["agentkit:memory:tenant_s1:m1"],
+    });
 
-    await expireAnonymousSession(
-      session("tenant:s1", { current: anonymous, initiator: anonymous }),
-    );
+    await expireAnonymousSession(anonymousSession("tenant:s1"));
 
     expect(upstash.expiries()).toEqual({
       "agentkit:chat:tenant_s1:tenant_s1": 86_400,
+      "adam:session-memory-keys:tenant_s1": 86_400,
       "agentkit:memory:tenant_s1:m1": 86_400,
+    });
+  });
+
+  it("expires what saveAnonymousMemory recorded", async () => {
+    const upstash = stubUpstash();
+    const ctx = anonymousSession("session-c");
+
+    const first = await saveAnonymousMemory("session-c", "one");
+    const second = await saveAnonymousMemory("session-c", "two");
+    upstash.commands.length = 0;
+    await expireAnonymousSession(ctx);
+
+    expect(upstash.expiries()).toEqual({
+      "agentkit:chat:session-c:session-c": 86_400,
+      "adam:session-memory-keys:session-c": 86_400,
+      [`agentkit:memory:session-c:${first}`]: 86_400,
+      [`agentkit:memory:session-c:${second}`]: 86_400,
     });
   });
 });
 
 describe("onAnonymousTurnEnded", () => {
   it("expires the session of the turn that ended", async () => {
-    const upstash = stubUpstash(keyspace);
+    const upstash = stubUpstash(recorded);
 
     await onAnonymousTurnEnded(
       { type: "turn.settled" },
-      session("session-b", { current: anonymous, initiator: anonymous }),
+      anonymousSession("session-b"),
     );
 
     expect(upstash.expiries()).toEqual({
       "agentkit:chat:session-b:session-b": 86_400,
+      "adam:session-memory-keys:session-b": 86_400,
       "agentkit:memory:session-b:m1": 86_400,
     });
   });
@@ -274,7 +422,7 @@ describe("onAnonymousTurnEnded", () => {
     await expect(
       onAnonymousTurnEnded(
         { type: "turn.settled" },
-        session("session-a", { current: anonymous, initiator: anonymous }),
+        anonymousSession("session-a"),
       ),
     ).resolves.toBeUndefined();
 

@@ -212,8 +212,8 @@ If you do not want signed-in callers to have that:
 - **Restrict the app to members of your team.** Then only your team can sign in, and
   your team can already reach the deployment without signing in. It is a setting on
   the app; see [Register the app](#register-the-app).
-- **Or, on a deployment open to anonymous callers, delete the four files in
-  `agent/tools/`, and `agent/caller-tools.test.ts`, which tests them.** No setting
+- **Or, on a deployment open to anonymous callers, delete the five tool files listed
+  below from `agent/tools/`, and `agent/caller-tools.test.ts`, which tests them.** No setting
   keeps sign-in and withholds the tools; those files are what gives them back. Without
   them, such a deployment has none of eve's default tools for any caller, and signing
   in gives an identity and separate memory and nothing else. A deployment that is not
@@ -400,9 +400,16 @@ Before turning it on:
   Redis expiry on that session's chat-history key and on each of its memory keys, so
   they expire 24 hours after the session's last turn. Signed-in callers' data is not
   expired by this, nor any other principal's, and the extension's own deployment-wide
-  chat-history `ttlSeconds` stays off. A memory saved in a turn that never finishes
-  keeps no expiry until the session's next turn. The memory keys are found with a
-  `SCAN` under the session's own key prefix, which costs more as the database grows.
+  chat-history `ttlSeconds` stays off. The memory keys are not searched for:
+  `agent/tools/agentkit__save_memory.ts` replaces the extension's `save_memory` for
+  anonymous callers, and writes each memory together with its entry in a per-session
+  set, `adam:session-memory-keys:<session>`, in one Redis transaction, so no memory
+  exists outside that set. A turn's expiry therefore costs two Redis round trips
+  however large the database is. The same transaction gives the memory and the set
+  their 24 hours, so a memory saved in a turn that never finishes still expires. To
+  share that transaction, adam writes the memory document itself, in the layout
+  AgentKit 0.20 uses; `agent/extensions/agentkit.test.ts` fails if the extension's
+  own save writes anything different.
   Two things are not verified here, because they need a live Upstash database: how
   Upstash treats an existing expiry when a document is rewritten, and whether its
   search index drops expired memory documents.
