@@ -32,3 +32,14 @@ export function agentkitUserId(ctx: {
   const { id, auth } = ctx.session;
   return identifiedCaller(auth)?.principalId ?? id;
 }
+
+/**
+ * The user id as AgentKit writes it into its keys and search filters: the
+ * extension replaces `:`, Redis's key separator, with `_`. For adam's own
+ * reads of the extension's store, which must find what the extension wrote.
+ */
+export function agentkitStoreUserId(ctx: {
+  session: Pick<SessionInfo, "id" | "auth">;
+}): string {
+  return agentkitUserId(ctx).replaceAll(":", "_");
+}
