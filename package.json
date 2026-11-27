@@ -38,6 +38,7 @@
     "@upstash/agentkit-eve": "0.20.0",
     "@upstash/agentkit-eve-extension": "0.20.0",
     "@upstash/redis": "^1.41.0",
+    "@vercel/functions": "^3.11.4",
     "ai": "^7.0.172",
     "braintrust": "^3.27.0",
     "eve": "^1.5.0",

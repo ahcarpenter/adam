@@ -9,6 +9,7 @@ import {
   defaultTransports,
   ensureLogger,
 } from "./logger";
+import { RequestFlushProcessor } from "./request-flush";
 
 // The OTLP exporter is the network boundary: mocking it keeps ensureLogger
 // tests from constructing a real exporter aimed at PostHog while still
@@ -181,7 +182,7 @@ describe("ensureLogger", () => {
           "deployment.environment.name": "preview",
         },
       }),
-      processors: [expect.any(batchProcessor)],
+      processors: [expect.any(RequestFlushProcessor)],
     });
   });
 
