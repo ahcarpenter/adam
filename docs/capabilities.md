@@ -11,6 +11,9 @@
   anonymous callers, who all share one principal id and are keyed by session id
   instead (`agent/lib/agentkit-user.ts`), and that anonymous data expires 24
   hours after the session's last turn (`agent/hooks/anonymous-expiry.ts`).
+  `agent/tools/agentkit__recall_memory.ts` replaces the extension's recall so
+  that a recall with no query lists up to 100 memories, newest first, and says
+  when there are more, instead of the 5 a query recalls.
 - `agent/channels/eve.ts` — sliding-window rate limit (20 req/min per caller,
   403 over the limit) via `createRateLimitAuth` from `@upstash/agentkit-eve`,
   ahead of the real authenticators.
@@ -20,7 +23,7 @@
 ## Adding tools
 
 A tool file in `agent/tools/` may import shared _authored_ helpers from
-`agent/lib/` (import-only slot): the files there do, and
+`agent/lib/` (import-only slot): every file there does, and
 `agent/caller-tools.test.ts` pins that it works in a built and started agent.
 Five of them are eve's own shell, file and web-fetch tools,
 offered per caller on a deployment open to anonymous callers; see

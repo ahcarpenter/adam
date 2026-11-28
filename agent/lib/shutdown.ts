@@ -15,9 +15,11 @@ export interface FlushableProvider {
  *
  * `beforeExit` only — installing a SIGTERM/SIGINT listener would suppress
  * Node's default signal handling and race the runtime's own graceful
- * shutdown. That leaves a real residual gap: a hard kill or a frozen
- * serverless instance still discards whatever is queued, bounded by the
- * batch interval (one second for logs).
+ * shutdown. `beforeExit` fires only when the event loop drains on its own,
+ * which a server never does, so this is a backstop and not the guarantee: a
+ * hard kill or a suspended serverless instance discards everything queued
+ * since the last export, however old. Logs are exported per request instead
+ * (see RequestFlushProcessor); metrics are flushed by eve.
  */
 export function flushOnExit(provider: FlushableProvider): void {
   process.once("beforeExit", () => {

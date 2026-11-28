@@ -30,6 +30,9 @@ type Tool = { execute(input: unknown, ctx: unknown): Promise<unknown> };
 const resolver: unique symbol = Symbol.for("eve.dynamic");
 type DynamicTool = { [resolver](ctx: unknown): Tool | null };
 
+/** adam's agent/tools/agentkit__recall_memory.ts, which replaces the extension's. */
+let recallOverride: Tool;
+
 let tools: {
   save_memory: Tool;
   recall_memory: Tool;
@@ -55,18 +58,37 @@ let unavailable = false;
 /** The extension's own save_memory, which adam's replaces at runtime. */
 let extensionSave: Tool;
 
+/**
+ * The memory documents the stubbed search index holds, in the index's own
+ * order, which is not the order they were saved in. Every search returns
+ * them, up to its LIMIT, whatever its filter.
+ */
+let indexed: { key: string; text: string; createdAt: number }[] = [];
+
+/** What Upstash sends for one search hit: the key, a score, the document. */
+function hit({ key, ...document }: (typeof indexed)[number]) {
+  return [key, "1", [["$", JSON.stringify(document)]]];
+}
+
 beforeAll(async () => {
   for (const [key, value] of Object.entries(validEnv)) vi.stubEnv(key, value);
-  // Answers as an empty database: no document at any key, no search hits.
+  // Answers as an empty database apart from the sets saved into it and the
+  // memories in `indexed`: no document at any key.
   // Like Upstash, it answers in base64 only when the request asks for it
   // with `Upstash-Encoding: base64`; the client decides whether to ask.
   vi.stubGlobal(
     "fetch",
     async (url: unknown, init: { body: string; headers?: HeadersInit }) => {
-      const encode =
+      const encodeString =
         new Headers(init.headers).get("Upstash-Encoding") === "base64"
           ? (value: string) => Buffer.from(value).toString("base64")
           : (value: string) => value;
+      const encode = (value: unknown): unknown =>
+        typeof value === "string"
+          ? encodeString(value)
+          : Array.isArray(value)
+            ? value.map(encode)
+            : value;
       roundTrips++;
       paths.push(new URL(String(url)).pathname);
       if (unavailable) {
@@ -81,8 +103,10 @@ beforeAll(async () => {
             return { result: members.length };
           case "SMEMBERS":
             return { result: [...(sets.get(key) ?? [])].map(encode) };
-          case "SEARCH.QUERY":
-            return { result: [] };
+          case "SEARCH.QUERY": {
+            const limit = Number(command[command.indexOf("LIMIT") + 1]);
+            return { result: encode(indexed.slice(0, limit).map(hit)) };
+          }
           default:
             return { result: null };
         }
@@ -104,6 +128,8 @@ beforeAll(async () => {
   // adam's own save_memory, which replaces the extension's at runtime.
   tools.save_memory = (await import("#tools/agentkit__save_memory"))
     .default as unknown as Tool;
+  recallOverride = (await import("#tools/agentkit__recall_memory"))
+    .default as unknown as Tool;
 });
 
 beforeEach(() => {
@@ -113,6 +139,7 @@ beforeEach(() => {
   sets.clear();
   vi.restoreAllMocks();
   unavailable = false;
+  indexed = [];
 });
 
 afterAll(() => {
@@ -399,5 +426,143 @@ describe("adam's save_memory", () => {
     ).rejects.toThrow("ERR unavailable");
     // The one request was the transaction; no write went out on its own.
     expect(paths).toEqual(["/multi-exec"]);
+  });
+});
+
+/** The memory searches a set of commands ran, as their filter and LIMIT. */
+function memorySearchesOf(sent: string[][]) {
+  return sent
+    .filter(([name, index]) => name === "SEARCH.QUERY" && index === "agentkit")
+    .map((command) => ({
+      filter: JSON.parse(String(command[2])) as unknown,
+      limit: Number(command[command.indexOf("LIMIT") + 1]),
+    }));
+}
+
+/** `count` memories for one user, saved one minute apart, oldest first. */
+function memoriesOf(userId: string, count: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    key: `agentkit:memory:${userId}:m${i}`,
+    text: `fact ${i}`,
+    createdAt: Date.UTC(2026, 0, 1) + i * 60_000,
+  }));
+}
+
+/** Shuffles deterministically, so the index's order is not the saved order. */
+function unordered<T>(items: T[]): T[] {
+  return items
+    .map((item, i) => ({ item, rank: (i * 7_919) % items.length }))
+    .sort((a, b) => a.rank - b.rank)
+    .map(({ item }) => item);
+}
+
+describe("recall_memory override", () => {
+  const user = {
+    attributes: {},
+    authenticator: "oidc",
+    principalId: "https://issuer.example:user-7",
+    principalType: "user",
+  };
+  const userKey = "https_//issuer.example_user-7";
+
+  it("lists every memory, newest first, when there are more than the 5 a query recalls", async () => {
+    indexed = unordered(memoriesOf(userKey, 30));
+
+    const listed = (await recallOverride.execute(
+      {},
+      session("session-a", user),
+    )) as { memories: { text: string; savedAt: string }[]; truncated: boolean };
+
+    expect(listed.truncated).toBe(false);
+    expect(listed.memories.map(({ text }) => text)).toEqual(
+      Array.from({ length: 30 }, (_, i) => `fact ${29 - i}`),
+    );
+    expect(listed.memories[0]?.savedAt).toBe("2026-01-01T00:29:00.000Z");
+  });
+
+  it("asks the index for one more than it lists, filtered to the caller's memories", async () => {
+    await recallOverride.execute({}, session("session-a", user));
+
+    expect(memorySearchesOf(commands)).toEqual([
+      {
+        filter: {
+          userId: { $eq: userKey },
+          $mustNot: [{ sessionId: { $regex: ".+" } }],
+        },
+        limit: 101,
+      },
+    ]);
+  });
+
+  it("lists 100 and says it is truncated when the caller has more", async () => {
+    indexed = unordered(memoriesOf(userKey, 150));
+
+    const listed = (await recallOverride.execute(
+      {},
+      session("session-a", user),
+    )) as { memories: { text: string }[]; truncated: boolean };
+
+    expect(listed.truncated).toBe(true);
+    expect(listed.memories).toHaveLength(100);
+    const order = listed.memories.map(({ text }) =>
+      Number(text.replace("fact ", "")),
+    );
+    expect(order).toEqual([...order].sort((a, b) => b - a));
+  });
+
+  it("is not truncated at exactly 100", async () => {
+    indexed = unordered(memoriesOf(userKey, 100));
+
+    const listed = (await recallOverride.execute(
+      {},
+      session("session-a", user),
+    )) as { memories: unknown[]; truncated: boolean };
+
+    expect(listed).toMatchObject({ truncated: false });
+    expect(listed.memories).toHaveLength(100);
+  });
+
+  it("leaves out the save time of a memory stored without one", async () => {
+    indexed = [
+      { key: `agentkit:memory:${userKey}:old`, text: "old", createdAt: 0 },
+    ];
+
+    const listed = await recallOverride.execute({}, session("session-a", user));
+
+    expect(listed).toEqual({ memories: [{ text: "old" }], truncated: false });
+  });
+
+  it("treats a blank query as a listing, as the extension does", async () => {
+    await recallOverride.execute({ query: "  " }, session("session-a", user));
+
+    expect(memorySearchesOf(commands).map(({ limit }) => limit)).toEqual([101]);
+  });
+
+  it("lists an anonymous session's own memories", async () => {
+    await recallOverride.execute({}, session("session-a", anonymous));
+
+    expect(searchesOf(commands)).toEqual([
+      { store: "memory", userId: "session-a" },
+    ]);
+  });
+
+  it("leaves a recall with a query exactly as the extension's", async () => {
+    indexed = memoriesOf(userKey, 8);
+    const ctx = session("session-a", user);
+
+    const ours = await recallOverride.execute({ query: "tea" }, ctx);
+    const oursSent = memorySearchesOf(commands);
+    commands.length = 0;
+    const theirs = await tools.recall_memory.execute({ query: "tea" }, ctx);
+
+    expect(ours).toEqual(theirs);
+    expect(oursSent).toEqual(memorySearchesOf(commands));
+    expect(oursSent).toEqual([
+      expect.objectContaining({
+        filter: expect.objectContaining({ text: { $smart: "tea" } }),
+        limit: 5,
+      }),
+    ]);
+    expect(ours).toHaveLength(5);
   });
 });

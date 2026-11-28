@@ -25,14 +25,17 @@ of them should not be added.
    exists, so no trace records it.
 5. **What did this specific conversation do?** — the Braintrust trace, or
    PostHog LLM analytics filtered by `posthog.distinct_id`.
+6. **Did a worker crash?** - PostHog Error Tracking, which groups the
+   uncaught exceptions and unhandled rejections that end a worker process.
+   No turn outcome or trace records a crash outside a turn.
 
 ## Signals
 
 `agent/instrumentation/` is the wiring point for traces, one file per
 destination plus `otel.ts` for the settings they share;
-`agent/lib/logger.ts` and `agent/lib/metrics.ts` bootstrap the other two per
-worker process (the eve runtime runs authored modules in separate workers,
-so no single startup call reaches them all).
+`agent/lib/logger.ts`, `agent/lib/metrics.ts` and `agent/lib/error-tracking.ts`
+bootstrap the other three per worker process (the eve runtime runs authored
+modules in separate workers, so no single startup call reaches them all).
 
 - **Logs** — `ensureLogger()` gives each process JSON console output plus an
   OTel bridge to PostHog Logs, stamped with `service.name` and
@@ -78,6 +81,16 @@ so no single startup call reaches them all).
   session ids, which Agent Runs groups traces by). Tests pin the policy,
   what each destination receives, and the audience. Turn both off, and drop the audience,
   before pointing this at regulated traffic.
+- **Errors** - `ensureErrorTracking()` starts a `posthog-node` client with
+  exception autocapture in each process that bootstraps the logger, against
+  the same project and host as the logs. An uncaught exception or unhandled
+  rejection goes to PostHog Error Tracking without a person, since a crash
+  belongs to no session, and the stack still prints to stderr. Node's outcome
+  is kept: with no other `uncaughtException` listener the client flushes, then
+  exits the process with code 1. A failed turn is not a crash: eve catches it,
+  so it stays with `turn_failed` and the trace. The message and stack can quote
+  whatever the failing code held, so Error Tracking is a content store like
+  PostHog Logs.
 - **Request spans** - not recorded. `traceChannelRequests` is `false` in
   `otel.ts`, as is eve's default, so no route gets the low-cardinality SERVER
   span (route template and method, never the concrete URL) that `true` would
@@ -127,6 +140,8 @@ by ordinary traffic on failure. After changing any of it:
    `rate_limit_rejected` line per rejection.
 4. With `OTEL_EXPORTER_OTLP_ENDPOINT` set, confirm `agent.turns` and
    `agent.turn.duration` arrive with the expected attributes.
+5. Throw from a timer in a dev worker and confirm one `$exception` in PostHog
+   Error Tracking, and that the process still exits with code 1.
 
 An export that fails (bad token, wrong region host) surfaces on stderr via
 the OTel diagnostic logger rather than disappearing — check there first when

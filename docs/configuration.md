@@ -10,7 +10,7 @@ Copy `env.example` to `.env.local` and fill in:
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Memory, RAG, chat history, rate limiting, tool cache            |
 | `BRAINTRUST_API_KEY`                                  | AI trace export                                                 |
 | `POSTHOG_HOST`                                        | PostHog region host (defaults to `https://us.i.posthog.com`)    |
-| `POSTHOG_PROJECT_TOKEN`                               | Log export                                                      |
+| `POSTHOG_PROJECT_TOKEN`                               | Log export, LLM analytics, error tracking                       |
 | `LOG_LEVEL`                                           | winston level, closed set (defaults to `info`)                  |
 | `OTEL_SERVICE_NAME`                                   | `service.name` on logs and metrics (defaults to the agent name) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`                         | OTLP collector: metrics, and all spans                          |
@@ -212,8 +212,9 @@ If you do not want signed-in callers to have that:
 - **Restrict the app to members of your team.** Then only your team can sign in, and
   your team can already reach the deployment without signing in. It is a setting on
   the app; see [Register the app](#register-the-app).
-- **Or, on a deployment open to anonymous callers, delete the five tool files listed
-  below from `agent/tools/`, and `agent/caller-tools.test.ts`, which tests them.** No setting
+- **Or, on a deployment open to anonymous callers, delete the five default-tool files
+  in `agent/tools/` (`bash.ts`, `read_file.ts`, `write_file.ts`, `edit_file.ts` and
+  `web_fetch.ts`), and `agent/caller-tools.test.ts`, which tests them.** No setting
   keeps sign-in and withholds the tools; those files are what gives them back. Without
   them, such a deployment has none of eve's default tools for any caller, and signing
   in gives an identity and separate memory and nothing else. A deployment that is not
