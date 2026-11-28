@@ -39,9 +39,11 @@
     "@upstash/agentkit-eve-extension": "0.20.0",
     "@upstash/agentkit-sdk": "0.20.0",
     "@upstash/redis": "^1.41.0",
+    "@vercel/functions": "^3.11.4",
     "ai": "^7.0.172",
     "braintrust": "^3.27.0",
     "eve": "^1.5.0",
+    "posthog-node": "^6.1.1",
     "winston": "^3.19.0",
     "winston-transport": "^4.9.0",
     "zod": "4.6.7"

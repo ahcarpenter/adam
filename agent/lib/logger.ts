@@ -10,6 +10,7 @@ import type TransportStream from "winston-transport";
 import { ensureOtelDiagnostics } from "./diagnostics";
 import { parseEnv } from "./env";
 import { oncePerProcess } from "./process-once";
+import { RequestFlushProcessor } from "./request-flush";
 import { telemetryResource } from "./resource";
 import { flushOnExit } from "./shutdown";
 
@@ -74,15 +75,20 @@ export function ensureLogger(): void {
     const provider = new LoggerProvider({
       resource: telemetryResource(env.OTEL_SERVICE_NAME),
       processors: [
-        // Batched at the SDK default of one second, which is also the
-        // window of records a frozen or hard-killed process loses —
-        // flushOnExit covers an orderly exit, nothing covers those two.
-        new BatchLogRecordProcessor({
-          exporter: new OTLPLogExporter({
-            url: `${env.POSTHOG_HOST}/i/v1/logs`,
-            headers: { Authorization: `Bearer ${env.POSTHOG_PROJECT_TOKEN}` },
+        // The batch timer alone loses records: it never fires on an
+        // instance suspended after its response, so the queue waits for a
+        // later request or dies with the instance. RequestFlushProcessor
+        // exports under each request's waitUntil instead.
+        new RequestFlushProcessor(
+          new BatchLogRecordProcessor({
+            exporter: new OTLPLogExporter({
+              url: `${env.POSTHOG_HOST}/i/v1/logs`,
+              headers: {
+                Authorization: `Bearer ${env.POSTHOG_PROJECT_TOKEN}`,
+              },
+            }),
           }),
-        }),
+        ),
       ],
     });
     logs.setGlobalLoggerProvider(provider);
