@@ -136,7 +136,8 @@ pnpm dev
   public value. A signed-in caller gets the agent's tools, not only an identity. See
   [Sign-in](docs/configuration.md#sign-in).
 - **Observability** - structured winston logs to PostHog, AI traces to Braintrust and
-  PostHog LLM analytics, OTel metrics to any OTLP collector. The design, the three
+  PostHog LLM analytics, crashes to PostHog Error Tracking, OTel metrics to any OTLP
+  collector. The design, the three
   alerts worth paging on, and how to verify the pipeline are in
   [docs/observability.md](docs/observability.md).
 - **Quality gates in CI** - Biome, Prettier, `tsc`, a real `eve build`, Knip, and Vitest

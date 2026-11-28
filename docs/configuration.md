@@ -10,7 +10,7 @@ Copy `env.example` to `.env.local` and fill in:
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Memory, RAG, chat history, rate limiting, tool cache            |
 | `BRAINTRUST_API_KEY`                                  | AI trace export                                                 |
 | `POSTHOG_HOST`                                        | PostHog region host (defaults to `https://us.i.posthog.com`)    |
-| `POSTHOG_PROJECT_TOKEN`                               | Log export                                                      |
+| `POSTHOG_PROJECT_TOKEN`                               | Log export, LLM analytics, error tracking                       |
 | `LOG_LEVEL`                                           | winston level, closed set (defaults to `info`)                  |
 | `OTEL_SERVICE_NAME`                                   | `service.name` on logs and metrics (defaults to the agent name) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT`                         | OTLP collector: metrics, and all spans                          |
