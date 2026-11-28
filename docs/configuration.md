@@ -212,8 +212,9 @@ If you do not want signed-in callers to have that:
 - **Restrict the app to members of your team.** Then only your team can sign in, and
   your team can already reach the deployment without signing in. It is a setting on
   the app; see [Register the app](#register-the-app).
-- **Or, on a deployment open to anonymous callers, delete the four files in
-  `agent/tools/`, and `agent/caller-tools.test.ts`, which tests them.** No setting
+- **Or, on a deployment open to anonymous callers, delete the five default-tool files
+  in `agent/tools/` (`bash.ts`, `read_file.ts`, `write_file.ts`, `edit_file.ts` and
+  `web_fetch.ts`), and `agent/caller-tools.test.ts`, which tests them.** No setting
   keeps sign-in and withholds the tools; those files are what gives them back. Without
   them, such a deployment has none of eve's default tools for any caller, and signing
   in gives an identity and separate memory and nothing else. A deployment that is not
