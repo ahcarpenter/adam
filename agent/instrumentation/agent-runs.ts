@@ -1,4 +1,7 @@
 import { agentRuns } from "eve/instrumentation/otel";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 // Attributes that name the user: eve's principal ids, including those of
 // whoever answered an approval or approved a tool call, the memory store id

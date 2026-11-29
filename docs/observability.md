@@ -19,7 +19,11 @@ of them should not be added.
 3. **Are tool calls failing?** — `agent.tool_calls`, keyed by
    `agent.tool.name` and `agent.tool.status` (`completed`, `failed`,
    `rejected`, `interrupted` or `abandoned`), plus the `tool_call_failed`
-   log line.
+   log line. It carries the same `code`, message and `errorId` as
+   `turn_failed`. A call that did not fail but was stopped logs "tool call
+   stopped" instead, with eve's `settleReason` (such as `turn-cancelled` or
+   `authorization-required`) and `settleCause` (who rejected it, such as
+   `policy:<name>`).
 4. **Are callers being throttled?** — `agent.rate_limit.rejections` and the
    `rate_limit_rejected` log. This happens in the auth walk before a session
    exists, so no trace records it.
@@ -34,8 +38,13 @@ of them should not be added.
 `agent/instrumentation/` is the wiring point for traces, one file per
 destination plus `otel.ts` for the settings they share;
 `agent/lib/logger.ts`, `agent/lib/metrics.ts` and `agent/lib/error-tracking.ts`
-bootstrap the other three per worker process (the eve runtime runs authored
-modules in separate workers, so no single startup call reaches them all).
+bootstrap the other three once per process. `ensureTelemetry()` in
+`agent/lib/telemetry.ts` runs all three, and every file eve loads from
+`agent/channels/`, `agent/hooks/`, `agent/instrumentation/`, `agent/tools/`
+and `agent/extensions/` calls it at import, because eve decides which of them
+a process loads first. `agent/telemetry-entry-points.test.ts` fails for a file
+that does not, so a new file there starts with that call, and a new pipeline
+is added to `ensureTelemetry()` alone.
 
 - **Logs** — `ensureLogger()` gives each process JSON console output plus an
   OTel bridge to PostHog Logs, stamped with `service.name` and
@@ -82,7 +91,7 @@ modules in separate workers, so no single startup call reaches them all).
   what each destination receives, and the audience. Turn both off, and drop the audience,
   before pointing this at regulated traffic.
 - **Errors** - `ensureErrorTracking()` starts a `posthog-node` client with
-  exception autocapture in each process that bootstraps the logger, against
+  exception autocapture in each process that bootstraps telemetry, against
   the same project and host as the logs. An uncaught exception or unhandled
   rejection goes to PostHog Error Tracking without a person, since a crash
   belongs to no session, and the stack still prints to stderr. Node's outcome
@@ -136,7 +145,8 @@ by ordinary traffic on failure. After changing any of it:
    PostHog Logs by `sessionId`, with fields structured (not
    `[object Object]`).
 2. Confirm the same turn appears in Braintrust under the `-dev` project.
-3. Exceed the rate limit (21 POSTs inside a minute) and confirm one
+3. Exceed the [rate limit](configuration.md#anonymous-access) with one POST
+   more than it allows inside a minute, and confirm one
    `rate_limit_rejected` line per rejection.
 4. With `OTEL_EXPORTER_OTLP_ENDPOINT` set, confirm `agent.turns` and
    `agent.turn.duration` arrive with the expected attributes.

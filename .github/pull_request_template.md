@@ -9,10 +9,7 @@ Fixes #(issue)
 
 - [ ] Changes are limited to a single goal (no scope creep).
 - [ ] I have read [CONTRIBUTING.md](../CONTRIBUTING.md) and followed it.
-- [ ] `pnpm lint:check` and `pnpm format:check` pass.
-- [ ] `pnpm typecheck` and `pnpm build` pass.
-- [ ] `pnpm test:coverage` passes and stays above the 95% threshold.
-- [ ] `pnpm knip` reports no new dead code or unused dependencies.
+- [ ] `pnpm check` passes. It runs every CI gate; see [CONTRIBUTING.md](../CONTRIBUTING.md).
 - [ ] Documentation is updated if behavior, configuration, or telemetry changed.
 - [ ] I wrote this contribution, or otherwise have the right to submit it under the
       project's [Apache-2.0 license](../LICENSE).

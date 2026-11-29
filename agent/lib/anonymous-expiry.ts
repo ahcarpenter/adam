@@ -3,6 +3,7 @@ import { Redis } from "@upstash/redis";
 import type { SessionInfo } from "eve/context";
 import type { HookContext } from "eve/hooks";
 import winston from "winston";
+import { neverThrow } from "./diagnostics";
 
 /** How long an anonymous session's stored data outlives its last turn. */
 export const anonymousRetentionSeconds = 24 * 60 * 60;
@@ -103,7 +104,8 @@ export async function expireAnonymousSession(
 /**
  * The hook handler for every way a turn ends. A failed expiry is logged and
  * goes no further: it must not fail the turn it follows, and the session's
- * next turn sets the expiry again.
+ * next turn sets the expiry again. The log call runs inside neverThrow, as
+ * every hook's does, because the logger can be failing too.
  */
 export async function onAnonymousTurnEnded(
   _event: unknown,
@@ -112,10 +114,12 @@ export async function onAnonymousTurnEnded(
   try {
     await expireAnonymousSession(ctx);
   } catch (error) {
-    winston.warn("anonymous session expiry failed", {
-      event: "anonymous_expiry_failed",
-      sessionId: ctx.session.id,
-      reason: String(error),
+    neverThrow("anonymous expiry logging", () => {
+      winston.warn("anonymous session expiry failed", {
+        event: "anonymous_expiry_failed",
+        sessionId: ctx.session.id,
+        reason: error instanceof Error ? error.message : String(error),
+      });
     });
   }
 }

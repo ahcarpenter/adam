@@ -111,7 +111,9 @@ export function recordToolCall(tool: string, status: string): void {
 /**
  * Throttled callers. Deliberately unlabelled: the only distinguishing value
  * available is the caller's address, which is exactly the unbounded label
- * that melts a metrics backend. Use the paired log line to identify callers.
+ * that melts a metrics backend. The paired `rate_limit_rejected` log line
+ * gives each rejection's time and path, not the caller: no signal here
+ * identifies who was throttled.
  */
 export function recordRateLimitRejection(): void {
   rateLimitCounter ??= meter().createCounter("agent.rate_limit.rejections", {

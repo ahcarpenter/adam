@@ -37,8 +37,8 @@ assembling it a second time.
 - **Agent runtime** - [eve](https://eve.dev) with the AI SDK, the model routed through
   the Vercel AI Gateway: no provider key, and one optional, validated variable to
   change the model.
-- **Memory, RAG, and chat history** - Upstash Redis via AgentKit, plus rate limiting.
-  See [Capabilities](docs/capabilities.md).
+- **Memory, RAG, and chat history** - Upstash Redis via AgentKit, plus per-address rate
+  limiting. See [Capabilities](docs/capabilities.md).
 - **Sign-in** - optional Sign in with Vercel, verified with eve's own OIDC verifier, and
   a terminal helper that signs in through the browser. Off until a deployment sets one
   public value. A signed-in caller gets the agent's tools, not only an identity. See
@@ -152,8 +152,10 @@ If it stops at `Failed to evaluate authored module`, a variable is missing or in
 
 | Command              | What it does                                                    |
 | -------------------- | --------------------------------------------------------------- |
+| `pnpm check`         | Every CI gate, as CI runs it (run before a pull request)        |
 | `pnpm dev`           | `eve dev`, with the terminal UI at `http://127.0.0.1:2000`      |
 | `pnpm build`         | `eve build`                                                     |
+| `pnpm build:check`   | Compile-only `eve build` with CI's placeholder environment      |
 | `pnpm typecheck`     | `tsc`                                                           |
 | `pnpm lint`          | `biome lint --write .` (auto-fix)                               |
 | `pnpm lint:check`    | `biome lint .` (no writes)                                      |

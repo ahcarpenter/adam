@@ -128,7 +128,6 @@ import agentkit from "@upstash/agentkit-eve-extension";
 import { s } from "@upstash/redis";
 
 export default agentkit({
-  memory: { topK: 5, minScore: 1 },
   search: {
     schema: s.object({ title: s.string(), content: s.string() }),
     indexName: "documents",

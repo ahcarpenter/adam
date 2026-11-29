@@ -1,6 +1,9 @@
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { otelIntegration } from "eve/instrumentation/otel";
 import { parseEnv } from "#lib/env";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 // Every span, AI or not, to the OTLP collector OTEL_EXPORTER_OTLP_ENDPOINT
 // names for metrics. eve registers no @vercel/otel "auto" processor, which

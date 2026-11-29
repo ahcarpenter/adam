@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { identifiedCaller } from "./caller";
+import type { SessionAuth } from "eve/context";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { validEnv } from "#lib/env.fixtures";
+import { identifiedCaller, offeredToIdentifiedCallers } from "./caller";
 
 // The principal eve's none() returns for every caller it accepts.
 const anonymous = {
@@ -68,6 +70,60 @@ describe("identifiedCaller", () => {
 
     it("for a session with no caller at all", () => {
       expect(identifiedCaller({ current: null, initiator: null })).toBeNull();
+    });
+  });
+});
+
+describe("offeredToIdentifiedCallers", () => {
+  const tool = { description: "A tool.", inputSchema: {} };
+
+  // eve keeps a defineDynamic() resolver under this registered symbol, so
+  // that separately bundled copies of eve can read each other's definitions;
+  // calling it is what eve does before every model call.
+  const resolver: unique symbol = Symbol.for("eve.dynamic");
+  type Resolver = {
+    [resolver](ctx: { session: { auth: SessionAuth } }): unknown;
+  };
+
+  beforeEach(() => {
+    for (const [key, value] of Object.entries(validEnv)) vi.stubEnv(key, value);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is the tool itself on a deployment closed to anonymous callers", () => {
+    vi.stubEnv("ALLOW_ANONYMOUS_ACCESS", "false");
+
+    expect(offeredToIdentifiedCallers(tool)).toBe(tool);
+  });
+
+  describe("on a deployment open to anonymous callers", () => {
+    const offer = (auth: SessionAuth) =>
+      (offeredToIdentifiedCallers(tool) as unknown as Resolver)[resolver]({
+        session: { auth },
+      });
+
+    beforeEach(() => {
+      vi.stubEnv("ALLOW_ANONYMOUS_ACCESS", "true");
+    });
+
+    it("is a resolver rather than the tool", () => {
+      expect(offeredToIdentifiedCallers(tool)).not.toBe(tool);
+    });
+
+    it("offers the tool to an identified caller", () => {
+      expect(offer({ current: user, initiator: user })).toBe(tool);
+    });
+
+    it("offers nothing to an anonymous caller", () => {
+      expect(offer({ current: anonymous, initiator: anonymous })).toBeNull();
+    });
+
+    // The same rule as identifiedCaller: a session id is not an identity.
+    it("offers nothing to an anonymous follow-up on a named user's session", () => {
+      expect(offer({ current: anonymous, initiator: user })).toBeNull();
     });
   });
 });
