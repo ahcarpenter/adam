@@ -64,15 +64,18 @@ real traffic:
   no sandbox shell or files, no web fetch, no web search, no sub-agent. A caller with
   an identity, which includes anyone who signs in, keeps the shell, file and web-fetch
   tools, decided again before every model call; web search and the sub-agent are off
-  for every caller on such a deployment. Deleting the five files in `agent/tools/` is what withholds
-  those tools from signed-in callers there. A
+  for every caller on such a deployment. Deleting the five gated tool files in
+  `agent/tools/` (`bash.ts`, `read_file.ts`, `write_file.ts`, `edit_file.ts` and `web_fetch.ts`) is what
+  withholds those tools from signed-in callers there. Keep the two `agentkit__` files in
+  that folder: `agentkit__save_memory.ts` records each anonymous memory where the 24-hour
+  expiry finds it, so deleting it leaves anonymous memories that never expire. A
   visitor gets chat with memory and chat history kept per session and expired 24
   hours after the session's last turn, and the document search tools (`search`,
   `search_aggregate`, `search_count`). The search index is shared, not per visitor,
   so every document in it is readable by anyone: put only public material in it. A
-  visitor can spend the model budget limited only to 20 messages a minute per
-  address, and everything they send is exported as the next point describes. The
-  tools are removed when the agent is built, so the setting has to be present at
+  visitor can spend the model budget limited only by the per-address
+  [rate limit](docs/configuration.md#anonymous-access), and everything they send is
+  exported as the next point describes. The tools are removed when the agent is built, so the setting has to be present at
   build time too; an agent built with one value and started with the other answers
   `500` to every request. Do not set it without a spend limit in front of the model.
   See [Sign-in](docs/configuration.md#sign-in) and

@@ -136,7 +136,8 @@ by ordinary traffic on failure. After changing any of it:
    PostHog Logs by `sessionId`, with fields structured (not
    `[object Object]`).
 2. Confirm the same turn appears in Braintrust under the `-dev` project.
-3. Exceed the rate limit (21 POSTs inside a minute) and confirm one
+3. Exceed the [rate limit](configuration.md#anonymous-access) with one POST
+   more than it allows inside a minute, and confirm one
    `rate_limit_rejected` line per rejection.
 4. With `OTEL_EXPORTER_OTLP_ENDPOINT` set, confirm `agent.turns` and
    `agent.turn.duration` arrive with the expected attributes.
