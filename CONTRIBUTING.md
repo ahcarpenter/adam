@@ -45,15 +45,16 @@ pnpm dev                           # eve dev, TUI at http://127.0.0.1:2000
 Before opening a pull request, run what CI runs:
 
 ```sh
-pnpm lint:check                    # biome lint
-pnpm format:check                  # biome check + prettier (md/yml/css)
-pnpm typecheck                     # tsc
-pnpm build                         # eve compile + bundle
-pnpm knip                          # dead code / unused dependencies
-pnpm test:coverage                 # vitest, 95% thresholds
+pnpm check
 ```
 
-`pnpm lint` and `pnpm format` are the auto-fixing variants of the first two.
+It is the same command CI runs, and it stops at the first gate that fails; the `check`
+script in [`package.json`](package.json) lists the gates. Its build is the compile-only
+`pnpm build:check`, which sets CI's placeholder values for the four required variables,
+so it needs neither Docker nor a filled-in `.env.local`. Those placeholders take
+precedence over `.env.local`; any other variable set there still applies to the build.
+
+`pnpm lint` and `pnpm format` auto-fix what the lint and format gates report.
 
 `pnpm build` also prepares the agent's sandbox, as eve does on every build, and records
 which provider the built agent uses. Off Vercel, that is Docker when the Docker daemon
