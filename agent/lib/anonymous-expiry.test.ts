@@ -1,3 +1,4 @@
+import { diag } from "@opentelemetry/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import winston from "winston";
 import {
@@ -433,6 +434,49 @@ describe("onAnonymousTurnEnded", () => {
         sessionId: "session-a",
         reason: expect.stringContaining("ERR unavailable"),
       }),
+    );
+  });
+
+  it("logs a non-Error failure as its string form", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw "offline";
+    });
+    const warn = vi
+      .spyOn(winston, "warn")
+      .mockImplementation(() => winston as never);
+
+    await onAnonymousTurnEnded(
+      { type: "turn.settled" },
+      anonymousSession("session-a"),
+    );
+
+    expect(warn).toHaveBeenCalledWith(
+      "anonymous session expiry failed",
+      expect.objectContaining({ reason: "offline" }),
+    );
+  });
+
+  // winston is one of the things that can be failing when Redis is, and a
+  // throw from the hook's own log call must not escape the hook either.
+  it("contains a failing logger", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ error: "ERR unavailable" }, { status: 400 }),
+    );
+    vi.spyOn(winston, "warn").mockImplementation(() => {
+      throw new Error("logger down");
+    });
+    const diagError = vi.spyOn(diag, "error").mockImplementation(() => {});
+
+    await expect(
+      onAnonymousTurnEnded(
+        { type: "turn.settled" },
+        anonymousSession("session-a"),
+      ),
+    ).resolves.toBeUndefined();
+
+    expect(diagError).toHaveBeenCalledWith(
+      "anonymous expiry logging failed",
+      expect.objectContaining({ message: "logger down" }),
     );
   });
 });

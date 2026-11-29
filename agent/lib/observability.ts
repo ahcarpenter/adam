@@ -1,4 +1,4 @@
-import { call } from "eve/events";
+import { type Cause, call, type ErrorInfo } from "eve/events";
 import type { HookContext, HookEvent } from "eve/hooks";
 import winston from "winston";
 import { neverThrow } from "./diagnostics";
@@ -11,10 +11,11 @@ import { recordToolCall, recordTurn, type TurnOutcome } from "./metrics";
 // running turn, so without it a logging or metric call that fails would end
 // the turn it was only meant to describe.
 //
-// Failure lines carry eve's error `code`, `message` and `errorId`. The
-// message is written by whatever failed and can quote model input or a tool
-// payload, which makes PostHog Logs another store holding message content —
-// the same categories the trace policy in agent/instrumentation/otel.ts
+// Failure lines carry eve's error `code`, `message` (as `reason`) and
+// `errorId`, built by errorFields below. The message is written by
+// whatever failed and can quote model input or a tool payload, which
+// makes PostHog Logs another store holding message content — the same
+// categories the trace policy in agent/instrumentation/otel.ts
 // already sends to Braintrust and PostHog.
 
 /**
@@ -30,6 +31,26 @@ function trackKey(sessionId: string, turnId: string): string {
   // turnId is only unique within its session, so it collides across
   // sessions on its own.
   return `${sessionId}:${turnId}`;
+}
+
+/**
+ * The fields every failure line carries for eve's error. `reason` holds the
+ * error's message: saved PostHog queries read that field name, so it stays.
+ */
+function errorFields(error: ErrorInfo | undefined) {
+  return { code: error?.code, reason: error?.message, errorId: error?.id };
+}
+
+/**
+ * Who stopped a call, as `<kind>:<id>` (for example `policy:<name>` or
+ * `interactionId:<id>`): one string PostHog can filter on, where eve's
+ * object would land as a nested map.
+ */
+function describeCause(cause: Cause | undefined): string | undefined {
+  if (cause === undefined) return undefined;
+  return Object.entries(cause)
+    .map(([kind, id]) => `${kind}:${id}`)
+    .join(",");
 }
 
 function channelKind(ctx: HookContext): string {
@@ -93,9 +114,7 @@ export function onTurnSettled(
       sessionId: ctx.session.id,
       turnId,
       channelKind: channelKind(ctx),
-      code: error?.code,
-      reason: error?.message,
-      errorId: error?.id,
+      ...errorFields(error),
     });
   });
 }
@@ -117,9 +136,7 @@ export function onModelRetried(
       turnId: event.scope?.turnId,
       runId,
       attempt,
-      code: error.code,
-      reason: error.message,
-      errorId: error.id,
+      ...errorFields(error),
     });
   });
 }
@@ -142,9 +159,7 @@ export function onModelSettled(
       sessionId: ctx.session.id,
       turnId: event.scope?.turnId,
       runId,
-      code: error?.code,
-      reason: error?.message,
-      errorId: error?.id,
+      ...errorFields(error),
     });
   });
 }
@@ -164,9 +179,7 @@ export function onSessionEnded(
       event: "session_failed",
       sessionId: ctx.session.id,
       channelKind: channelKind(ctx),
-      code: error?.code,
-      reason: error?.message,
-      errorId: error?.id,
+      ...errorFields(error),
     });
   });
 }
@@ -175,6 +188,12 @@ export function onSessionEnded(
  * Tool calls only. A call can also run a subagent, load a skill or manage
  * the model's own background tasks; none of those is a tool, and the metric
  * would stop meaning "tool calls" if they were counted.
+ *
+ * Every outcome but `completed` logs one `tool_call_failed` line. Only a
+ * `failed` call says "tool call failed"; a rejected, interrupted or abandoned
+ * one says "tool call stopped" and carries eve's own account of why:
+ * `settleReason` (such as `turn-cancelled` or `authorization-required`) and
+ * `settleCause` (who rejected it, from describeCause).
  */
 export function onCallSettled(
   event: HookEvent<"call.settled">,
@@ -184,18 +203,22 @@ export function onCallSettled(
     const observed = call(ctx.view, event.data.callId);
     if (observed?.kind !== "tool") return;
 
-    const { outcome, error } = event.data;
+    const { outcome, error, reason, cause } = event.data;
     recordToolCall(observed.name, outcome);
     if (outcome === "completed") return;
 
-    winston.warn("tool call failed", {
-      event: "tool_call_failed",
-      sessionId: ctx.session.id,
-      turnId: observed.turnId,
-      tool: observed.name,
-      status: outcome,
-      code: error?.code,
-      reason: error?.message,
-    });
+    winston.warn(
+      outcome === "failed" ? "tool call failed" : "tool call stopped",
+      {
+        event: "tool_call_failed",
+        sessionId: ctx.session.id,
+        turnId: observed.turnId,
+        tool: observed.name,
+        status: outcome,
+        ...errorFields(error),
+        settleReason: reason,
+        settleCause: describeCause(cause),
+      },
+    );
   });
 }

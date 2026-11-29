@@ -398,8 +398,8 @@ describe("observability handlers", () => {
     const settled = (
       callId: string,
       outcome: string,
-      error?: { code: string; message: string },
-    ) => event("call.settled", { callId, error, outcome });
+      details: Record<string, unknown> = {},
+    ) => event("call.settled", { callId, outcome, ...details });
 
     it("counts a successful call without logging", async () => {
       const { onCallSettled, recordToolCall, logged } = await load();
@@ -419,8 +419,11 @@ describe("observability handlers", () => {
       const { onCallSettled, recordToolCall, lastRecord } = await load();
       onCallSettled(
         settled("call_1", "failed", {
-          code: "redis_error",
-          message: "no connection",
+          error: {
+            code: "redis_error",
+            message: "no connection",
+            id: "err_7",
+          },
         }),
         context({ view: requested() }),
       );
@@ -439,7 +442,36 @@ describe("observability handlers", () => {
         status: "failed",
         code: "redis_error",
         reason: "no connection",
+        errorId: "err_7",
       });
+    });
+
+    it("logs a rejected call as stopped, with eve's reason and who rejected it", async () => {
+      const { onCallSettled, recordToolCall, lastRecord } = await load();
+      onCallSettled(
+        settled("call_1", "rejected", {
+          reason: "authorization-required",
+          cause: { policy: "deny-writes" },
+        }),
+        context({ view: requested() }),
+      );
+
+      expect(recordToolCall).toHaveBeenCalledWith(
+        "agentkit__recall_memory",
+        "rejected",
+      );
+      const record = lastRecord();
+      expect(record).toMatchObject({
+        level: "warn",
+        message: "tool call stopped",
+        event: "tool_call_failed",
+        tool: "agentkit__recall_memory",
+        status: "rejected",
+        settleReason: "authorization-required",
+        settleCause: "policy:deny-writes",
+      });
+      expect(record.code).toBeUndefined();
+      expect(record.reason).toBeUndefined();
     });
 
     it("ignores calls that are not tool calls", async () => {
