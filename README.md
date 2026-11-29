@@ -80,8 +80,8 @@ npx eve remote connect --url https://adam-umber.vercel.app
   full to Braintrust and PostHog, so do not type anything private.
 - **Without signing in, you can chat, and nothing else.** The agent remembers what you
   tell it within a session and can search the deployment's shared document index. It
-  has no shell, file, or web tools for a visitor who does not sign in, and it takes 20
-  messages a minute from one address.
+  has no shell, file, or web tools for a visitor who does not sign in, and each address
+  is [rate limited](docs/configuration.md#anonymous-access).
 - **A caller who signs in with Vercel gets more.** They get the sandbox shell, the file
   tools, and web fetch, with their own memory and chat history.
 - **It runs under a spend limit.** When the limit is used up, the demo can be
@@ -129,8 +129,8 @@ pnpm dev
 - **Agent runtime** - [eve](https://eve.dev) with the AI SDK, the model routed through
   the Vercel AI Gateway: no provider key, and one optional, validated variable to
   change the model.
-- **Memory, RAG, and chat history** - Upstash Redis via AgentKit, plus per-caller rate
-  limiting and a tool cache. See [Capabilities](docs/capabilities.md).
+- **Memory, RAG, and chat history** - Upstash Redis via AgentKit, plus per-address rate
+  limiting. See [Capabilities](docs/capabilities.md).
 - **Sign-in** - optional Sign in with Vercel, verified with eve's own OIDC verifier, and
   a terminal helper that signs in through the browser. Off until a deployment sets one
   public value. A signed-in caller gets the agent's tools, not only an identity. See
@@ -181,18 +181,14 @@ pnpm connect <url>  # sign in with Vercel, then open eve's client on a deployed 
 pnpm knip           # dead code / unused dependency scan
 ```
 
-`pnpm build` also prepares the agent's sandbox, as eve does on every build, and records
-which provider the built agent uses. Off Vercel, that is Docker when the Docker daemon
-answers within about 5 seconds; without it the build still succeeds, but the built agent
-has no sandbox, and its first sandbox tool call fails asking you to start Docker and
-rebuild. Run `pnpm build --skip-sandbox-prewarm` for a compile-only check, which is what
-CI runs. Do not deploy output built that way: it may not be able to start its sandbox.
+`pnpm build` also prepares the agent's sandbox; see [Development](CONTRIBUTING.md#development)
+for what that needs and when to skip it.
 
 ## Learn more
 
 - [Configuration](docs/configuration.md) - environment variables and one-time setup
 - [Observability design](docs/observability.md) - signals, alerts, verification
-- [Upstash capabilities](docs/capabilities.md) - memory, RAG, rate limiting, tool cache
+- [Upstash capabilities](docs/capabilities.md) - memory, RAG, rate limiting
 - [Spec, plan, and task history](specs/enterprise-boilerplate.md)
 - [eve documentation](https://eve.dev/docs)
 

@@ -7,7 +7,7 @@ Copy `env.example` to `.env.local` and fill in:
 | Variable                                              | Purpose                                                         |
 | ----------------------------------------------------- | --------------------------------------------------------------- |
 | `AI_GATEWAY_MODEL`                                    | AI Gateway model ID, `provider/model` (default `openai/gpt-5`)  |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Memory, RAG, chat history, rate limiting, tool cache            |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Memory, RAG, chat history, rate limiting                        |
 | `BRAINTRUST_API_KEY`                                  | AI trace export                                                 |
 | `POSTHOG_HOST`                                        | PostHog region host (defaults to `https://us.i.posthog.com`)    |
 | `POSTHOG_PROJECT_TOKEN`                               | Log export, LLM analytics, error tracking                       |
@@ -175,24 +175,23 @@ What signing in opens depends on both settings:
 
 - **`ALLOW_ANONYMOUS_ACCESS` off, `VERCEL_APP_CLIENT_ID` unset.** Nobody can sign in.
 - **`ALLOW_ANONYMOUS_ACCESS` off, `VERCEL_APP_CLIENT_ID` set.** A signed-in caller goes
-  from a `401` to the whole agent: every one of eve's default tools, which are the
-  sandbox shell (`bash`), sandbox files (`read_file`, `write_file`), `web_fetch`,
-  `web_search` and the sub-agent (`agent`); the document search tools, whose index is
-  shared by every caller; their own memory and chat history; and the model budget.
+  from a `401` to the whole agent: every one of eve's default tools, which
+  [Anonymous access](#anonymous-access) lists; the document search tools, whose index
+  is shared by every caller; their own memory and chat history; and the model budget.
 - **`ALLOW_ANONYMOUS_ACCESS` on, `VERCEL_APP_CLIENT_ID` unset.** Nobody can sign in.
   Every caller is an anonymous visitor, with chat, memory and chat history kept per
   session, document search, and none of eve's default tools.
 - **`ALLOW_ANONYMOUS_ACCESS` on, `VERCEL_APP_CLIENT_ID` set.** A visitor who does not
   sign in is that same anonymous visitor: no shell, no file tools, no web fetch, no web
-  search, no sub-agent. A signed-in caller gets the sandbox shell (`bash`), the sandbox
-  files (`read_file`, `write_file`) and `web_fetch` on top of what a visitor has, with
-  memory and chat history of their own that do not expire. Web search and the sub-agent
+  search, no sub-agent. A signed-in caller gets the five gated tools, the sandbox shell,
+  sandbox files and web fetch that [Anonymous access](#anonymous-access) names, on top
+  of what a visitor has, with memory and chat history of their own that do not expire. Web search and the sub-agent
   stay off for every caller on such a deployment.
 
 So in both combinations where sign-in is on, whoever your app lets sign in can run
 commands in the sandbox, read and write files there, fetch web pages through the
 agent, read the shared search index, and spend the model budget, limited only by the
-rate limit of 20 messages a minute per address. An app admits anyone with a Vercel
+per-address [rate limit](#anonymous-access). An app admits anyone with a Vercel
 account unless you restrict it, and a Vercel account is free to create.
 
 adam's own production is exactly that case, by its owner's choice: an open demo whose
@@ -212,9 +211,10 @@ If you do not want signed-in callers to have that:
 - **Restrict the app to members of your team.** Then only your team can sign in, and
   your team can already reach the deployment without signing in. It is a setting on
   the app; see [Register the app](#register-the-app).
-- **Or, on a deployment open to anonymous callers, delete the five default-tool files
-  in `agent/tools/` (`bash.ts`, `read_file.ts`, `write_file.ts`, `edit_file.ts` and
-  `web_fetch.ts`), and `agent/caller-tools.test.ts`, which tests them.** No setting
+- **Or, on a deployment open to anonymous callers, delete the five gated tool files
+  in `agent/tools/` that [Anonymous access](#anonymous-access) names, and
+  `agent/caller-tools.test.ts`, which tests them.** Keep the two `agentkit__` files
+  there: they are the memory tools, and they keep anonymous memories expirable. No setting
   keeps sign-in and withholds the tools; those files are what gives them back. Without
   them, such a deployment has none of eve's default tools for any caller, and signing
   in gives an identity and separate memory and nothing else. A deployment that is not
@@ -366,7 +366,10 @@ Before turning it on:
   decide them per caller. To give signed-in callers every default tool, run a
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a
-  built agent to pin all of this.
+  built agent to pin all of this. The two `agentkit__` files beside them are not
+  gated tools: they are adam's memory tools, which replace the extension's recall and
+  save, key each caller's memories, and let anonymous memories expire, so they stay
+  whatever you do with the five.
 - **Document search stays, and its index is shared.** What remains is chat plus
   what the AgentKit extension contributes, none of it a default tool: memory, chat
   history, and the document search tools `search`, `search_aggregate` and

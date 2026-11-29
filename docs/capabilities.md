@@ -19,9 +19,10 @@
   `agent/lib/agentkit-memory.ts`. A recall with a query returns the top 5 by
   keyword score; one with no query lists up to 100 memories, newest first, and
   says when there are more.
-- `agent/channels/eve.ts` — sliding-window rate limit (20 req/min per caller,
-  403 over the limit) via `createRateLimitAuth` from `@upstash/agentkit-eve`,
-  ahead of the real authenticators.
+- `agent/channels/eve.ts` — sliding-window rate limit per address (the limit is in
+  [Anonymous access](configuration.md#anonymous-access), 403 over it) via
+  `createRateLimitAuth` from `@upstash/agentkit-eve`, ahead of the real
+  authenticators.
 - For expensive tools, memoize with `defineCachedTool` from
   `@upstash/agentkit-eve` (`agentkit:toolCache:*` keys).
 
