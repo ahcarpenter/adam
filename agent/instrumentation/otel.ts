@@ -1,4 +1,7 @@
 import { otel } from "eve/instrumentation/otel";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 // Process-wide OpenTelemetry settings, shared by every destination in this
 // directory (braintrust.ts, posthog.ts, otlp.ts, agent-runs.ts).

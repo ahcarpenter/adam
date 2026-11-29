@@ -1,6 +1,9 @@
 import { save_memory } from "@upstash/agentkit-eve-extension/tools";
 import { defineTool } from "eve/tools";
 import { anonymousUser, saveAnonymousMemory } from "#lib/anonymous-expiry";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 // The AgentKit extension's save_memory, except that an anonymous caller's
 // memory is saved together with its entry in the session's set of memory

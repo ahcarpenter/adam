@@ -3,6 +3,9 @@ import { AgentMemory } from "@upstash/agentkit-sdk";
 import { Redis } from "@upstash/redis";
 import { defineTool } from "eve/tools";
 import { agentkitStoreUserId } from "#lib/agentkit-user";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 /** The most memories one listing returns. */
 const memoryListLimit = 100;

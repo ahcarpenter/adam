@@ -1,6 +1,9 @@
 import agentkit from "@upstash/agentkit-eve-extension";
 import { s } from "@upstash/redis";
 import { agentkitUserId } from "#lib/agentkit-user";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 // Single wiring point for Upstash AgentKit. Rate limiting stays in
 // agent/channels/eve.ts (createRateLimitAuth from @upstash/agentkit-eve).

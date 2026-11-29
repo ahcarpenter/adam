@@ -1,7 +1,4 @@
 import { defineHook } from "eve/hooks";
-import { ensureErrorTracking } from "#lib/error-tracking";
-import { ensureLogger } from "#lib/logger";
-import { ensureMetrics } from "#lib/metrics";
 import {
   onCallSettled,
   onModelRetried,
@@ -10,12 +7,9 @@ import {
   onTurnSettled,
   onTurnStarted,
 } from "#lib/observability";
+import { ensureTelemetry } from "#lib/telemetry";
 
-// This worker emits both signals, so it bootstraps both pipelines, and
-// reports its own crashes like every worker.
-ensureLogger();
-ensureMetrics();
-ensureErrorTracking();
+ensureTelemetry();
 
 // The questions this hook exists to answer are listed in
 // docs/observability.md. Successful turns are left to the traces; what is
