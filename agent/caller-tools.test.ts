@@ -311,8 +311,9 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
   });
 });
 
-// agent/agent.ts and the four tool files read ALLOW_ANONYMOUS_ACCESS when
-// the agent is built, and the tool files read it again when it starts. The
+// agent/agent.ts and the per-caller tool files read ALLOW_ANONYMOUS_ACCESS
+// when the agent is built, and the tool files read it again when it starts,
+// through offeredToIdentifiedCallers (agent/lib/caller.ts). The
 // dangerous disagreement is an agent built closed, with eve's default tools
 // compiled in, started open: anonymous callers are admitted. This pins what
 // eve does then, which is refuse every request, so an upgrade that started
