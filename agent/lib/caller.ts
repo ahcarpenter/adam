@@ -1,4 +1,6 @@
 import type { SessionAuth } from "eve/context";
+import { type DynamicToolEntry, defineDynamic } from "eve/tools";
+import { parseEnv } from "#lib/env";
 
 /**
  * The caller a turn acts for, when that caller has an identity; `null` for
@@ -13,7 +15,7 @@ import type { SessionAuth } from "eve/context";
  * Everything adam decides per caller goes through this one rule: the key
  * AgentKit stores memory and chat history under (agent/lib/agentkit-user.ts)
  * and the tools a caller is offered on a deployment open to anonymous
- * callers (agent/tools/).
+ * callers (offeredToIdentifiedCallers, below).
  */
 export function identifiedCaller(
   auth: SessionAuth,
@@ -21,4 +23,28 @@ export function identifiedCaller(
   const caller = auth.current ?? auth.initiator;
   if (!caller || caller.principalType === "anonymous") return null;
   return caller;
+}
+
+/**
+ * One of eve's default tools, as the file in agent/tools/ that brings it back
+ * exports it. Read the comment in agent/agent.ts for why these tools exist.
+ *
+ * On a deployment open to anonymous callers, agent/agent.ts builds the agent
+ * without eve's default tools, and this returns a resolver eve runs before
+ * every model call: it offers `tool` to an identified caller and nothing to
+ * an anonymous one. On a closed deployment it returns `tool` unchanged, as
+ * eve's own default.
+ *
+ * It reads ALLOW_ANONYMOUS_ACCESS when the tool file loads, which is both
+ * when the agent is built and when it starts. That value must match the one
+ * agent/agent.ts was built with, and eve refuses every request when it does
+ * not (agent/caller-tools.test.ts).
+ */
+export function offeredToIdentifiedCallers<Tool extends DynamicToolEntry>(
+  tool: Tool,
+) {
+  if (!parseEnv().ALLOW_ANONYMOUS_ACCESS) return tool;
+  return defineDynamic((ctx) =>
+    identifiedCaller(ctx.session.auth) ? tool : null,
+  );
 }
