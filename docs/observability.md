@@ -19,7 +19,11 @@ of them should not be added.
 3. **Are tool calls failing?** — `agent.tool_calls`, keyed by
    `agent.tool.name` and `agent.tool.status` (`completed`, `failed`,
    `rejected`, `interrupted` or `abandoned`), plus the `tool_call_failed`
-   log line.
+   log line. It carries the same `code`, message and `errorId` as
+   `turn_failed`. A call that did not fail but was stopped logs "tool call
+   stopped" instead, with eve's `settleReason` (such as `turn-cancelled` or
+   `authorization-required`) and `settleCause` (who rejected it, such as
+   `policy:<name>`).
 4. **Are callers being throttled?** — `agent.rate_limit.rejections` and the
    `rate_limit_rejected` log. This happens in the auth walk before a session
    exists, so no trace records it.
