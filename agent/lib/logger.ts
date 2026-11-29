@@ -54,11 +54,10 @@ export function defaultTransports(): unknown[] {
 
 /**
  * Self-configuring bootstrap: makes the current process's winston default
- * logger ready to use. The eve runtime executes hooks, tools, and
- * instrumentation in separate workers, so no single startup call can
- * configure them all — instead, every logging module calls ensureLogger()
- * once (at import time) and gets JSON console output plus the OTel bridge
- * exporting to PostHog Logs. Throws on an incomplete environment (via
+ * logger ready to use, with JSON console output plus the OTel bridge
+ * exporting to PostHog Logs. Every entry point eve loads runs it at import
+ * through ensureTelemetry() (agent/lib/telemetry.ts), so the logger is ready
+ * whichever module a process loads first. Throws on an incomplete environment (via
  * parseEnv) so a misconfigured process fails at startup in every mode,
  * local dev included. No-op when the default logger already has transports.
  *

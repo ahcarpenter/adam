@@ -214,7 +214,7 @@ If you do not want signed-in callers to have that:
 - **Or, on a deployment open to anonymous callers, delete the five gated tool files
   in `agent/tools/` that [Anonymous access](#anonymous-access) names, and
   `agent/caller-tools.test.ts`, which tests them.** Keep the two `agentkit__` files
-  there, which keep anonymous memories expirable. No setting
+  there: they are the memory tools, and they keep anonymous memories expirable. No setting
   keeps sign-in and withholds the tools; those files are what gives them back. Without
   them, such a deployment has none of eve's default tools for any caller, and signing
   in gives an identity and separate memory and nothing else. A deployment that is not
@@ -367,9 +367,9 @@ Before turning it on:
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a
   built agent to pin all of this. The two `agentkit__` files beside them are not
-  gated tools: they replace the memory extension's recall and save, and the save
-  override is what lets anonymous memories expire, so they stay whatever you do with
-  the five.
+  gated tools: they are adam's memory tools, which replace the extension's recall and
+  save, key each caller's memories, and let anonymous memories expire, so they stay
+  whatever you do with the five.
 - **Document search stays, and its index is shared.** What remains is chat plus
   what the AgentKit extension contributes, none of it a default tool: memory, chat
   history, and the document search tools `search`, `search_aggregate` and
@@ -405,8 +405,8 @@ Before turning it on:
   they expire 24 hours after the session's last turn. Signed-in callers' data is not
   expired by this, nor any other principal's, and the extension's own deployment-wide
   chat-history `ttlSeconds` stays off. The memory keys are not searched for:
-  `agent/tools/agentkit__save_memory.ts` replaces the extension's `save_memory` for
-  anonymous callers, and writes each memory together with its entry in a per-session
+  `agent/tools/agentkit__save_memory.ts` replaces the extension's `save_memory`, and
+  for an anonymous caller writes each memory together with its entry in a per-session
   set, `adam:session-memory-keys:<session>`, in one Redis transaction, so no memory
   exists outside that set. A turn's expiry therefore costs two Redis round trips
   however large the database is. The same transaction gives the memory and the set

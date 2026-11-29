@@ -38,6 +38,9 @@ const recorded = vi.hoisted(() => {
   };
 });
 
+// What the destinations receive is under test, not the process's own
+// pipelines, so the declarations load without starting them.
+vi.mock("#lib/telemetry", () => ({ ensureTelemetry: () => {} }));
 vi.mock("#lib/env", () => ({
   parseEnv: () => ({
     BRAINTRUST_API_KEY: "test",

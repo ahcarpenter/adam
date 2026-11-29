@@ -1,15 +1,13 @@
-import { type ChildProcess, execFile, spawn } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
 import { Client, ClientError } from "eve/client";
 import type { Delivery } from "eve/sessions";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { validEnv } from "#lib/env.fixtures";
+import {
+  adamFile,
+  deployScratchApp,
+  removeScratchApps,
+  type ScratchApp,
+} from "#lib/scratch-app.fixtures";
 import { startIssuer } from "#lib/vercel-sign-in.fixtures";
 
 // Which tools a caller is offered is decided inside eve, before every model
@@ -27,56 +25,26 @@ import { startIssuer } from "#lib/vercel-sign-in.fixtures";
 // Docker or a package adam does not install, and what is under test is
 // which tools a caller is offered, not what the tools do.
 
-const appRoot = fileURLToPath(new URL("..", import.meta.url));
-const eve = join(
-  dirname(createRequire(import.meta.url).resolve("eve/package.json")),
-  "bin/eve.js",
-);
 const clientId = "cl_adam_test";
 
 // The five of eve's default tools that can be decided per caller.
 const perCaller = ["bash", "edit_file", "read_file", "web_fetch", "write_file"];
 
-/** An import specifier for one of adam's own files, as source text. */
-const adam = (path: string) => JSON.stringify(join(appRoot, path));
-
 let vercel: Awaited<ReturnType<typeof startIssuer>>;
 
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-  const { port } = probe.address() as { port: number };
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  return port;
-}
-
-async function writeScratchApp(root: string) {
-  await mkdir(join(root, "agent/channels"), { recursive: true });
-  await mkdir(join(root, "agent/tools"));
-  await symlink(join(appRoot, "node_modules"), join(root, "node_modules"));
-  await writeFile(
-    join(root, "package.json"),
-    JSON.stringify({
-      name: "adam-caller-tools-test",
-      private: true,
-      type: "module",
-      dependencies: { eve: "*" },
-    }),
-  );
+/** The scratch app's files, all of them adam's own but the model. */
+function scratchFiles(): Record<string, string> {
+  const files: Record<string, string> = {};
   // adam's own tool files, re-exported from where they are.
   for (const tool of perCaller) {
-    await writeFile(
-      join(root, `agent/tools/${tool}.ts`),
-      `export { default } from ${adam(`agent/tools/${tool}.ts`)};\n`,
-    );
+    files[`agent/tools/${tool}.ts`] =
+      `export { default } from ${adamFile(`agent/tools/${tool}.ts`)};\n`;
   }
-  await writeFile(join(root, "agent/instructions.md"), "A test agent.\n");
+  files["agent/instructions.md"] = "A test agent.\n";
   // adam's agent definition with only the model replaced.
-  await writeFile(
-    join(root, "agent/agent.ts"),
-    `import { defineAgent } from "eve";
+  files["agent/agent.ts"] = `import { defineAgent } from "eve";
 import { mockModel } from "eve/evals";
-import adam from ${adam("agent/agent.ts")};
+import adam from ${adamFile("agent/agent.ts")};
 
 export default defineAgent({
   ...adam,
@@ -85,15 +53,12 @@ export default defineAgent({
   ),
   modelContextWindowTokens: 100_000,
 });
-`,
-  );
+`;
   // The two entries of adam's auth list that decide who a caller is on an
   // open deployment. The rate limiter is left out: it needs Upstash.
-  await writeFile(
-    join(root, "agent/channels/eve.ts"),
-    `import { none } from "eve/channels/auth";
+  files["agent/channels/eve.ts"] = `import { none } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
-import { vercelSignIn } from ${adam("agent/lib/vercel-sign-in.ts")};
+import { vercelSignIn } from ${adamFile("agent/lib/vercel-sign-in.ts")};
 
 export default eveChannel({
   auth: [
@@ -104,8 +69,8 @@ export default eveChannel({
     none(),
   ],
 });
-`,
-  );
+`;
+  return files;
 }
 
 /** The environment a scratch app runs in, under one state of the setting. */
@@ -121,70 +86,20 @@ function environment(allowAnonymousAccess: "true" | "false") {
   };
 }
 
-const scratchApps: string[] = [];
-
-interface Running {
-  host: string;
-  /** Everything the server has printed. */
-  log: () => string;
-  stop: () => Promise<void>;
-}
-
 /**
- * Builds a scratch app under one state of the setting and starts the built
- * output under another, the way a deployment is built and then run:
- * `eve build`, then `eve start`. Resolves once the server is listening. eve
- * prints that line itself; the health route is not asked, because some of
- * the servers below are meant to be broken.
+ * Builds the scratch app under one state of the setting and starts the
+ * built output under another, the way a deployment is built and then run.
  */
-async function deploy(input: {
+function deploy(input: {
   built: "true" | "false";
   started: "true" | "false";
-}): Promise<Running> {
-  const root = await mkdtemp(join(tmpdir(), "adam-caller-tools-"));
-  scratchApps.push(root);
-  await writeScratchApp(root);
-  // Compile only: a sandbox is prepared on a real build, and none is used.
-  await promisify(execFile)(
-    process.execPath,
-    [eve, "build", "--skip-sandbox-prewarm"],
-    { cwd: root, env: environment(input.built) },
-  );
-
-  const port = await freePort();
-  const server: ChildProcess = spawn(
-    process.execPath,
-    [eve, "start", "--host", "127.0.0.1", "--port", String(port)],
-    {
-      cwd: root,
-      env: environment(input.started),
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  let log = "";
-  for (const stream of [server.stdout, server.stderr]) {
-    stream?.on("data", (chunk) => {
-      log += String(chunk);
-    });
-  }
-  const deadline = Date.now() + 90_000;
-  while (!log.includes("server listening at")) {
-    if (server.exitCode !== null || Date.now() > deadline) {
-      server.kill();
-      throw new Error(`eve did not start:\n${log}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  return {
-    host: `http://127.0.0.1:${port}`,
-    log: () => log,
-    stop: async () => {
-      if (server.exitCode !== null) return;
-      const exited = new Promise((resolve) => server.once("exit", resolve));
-      server.kill();
-      await exited;
-    },
-  };
+}): Promise<ScratchApp> {
+  return deployScratchApp({
+    name: "caller-tools",
+    files: scratchFiles(),
+    built: environment(input.built),
+    started: environment(input.started),
+  });
 }
 
 beforeAll(async () => {
@@ -193,9 +108,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await vercel.close();
-  for (const root of scratchApps) {
-    await rm(root, { recursive: true, force: true });
-  }
+  await removeScratchApps();
 });
 
 function caller(host: string, sub?: string) {
@@ -208,7 +121,10 @@ function caller(host: string, sub?: string) {
 }
 
 /** The tools eve offered the model on one turn, as the mock model reports. */
-async function offered(server: Running, delivery: Delivery): Promise<string[]> {
+async function offered(
+  server: ScratchApp,
+  delivery: Delivery,
+): Promise<string[]> {
   const result = await delivery.result();
   if (result.status === "failed" || result.reply === undefined) {
     throw new Error(
@@ -235,7 +151,7 @@ const offForEveryone = [
 ];
 
 describe("tools per caller, on a deployment open to anonymous callers", () => {
-  let open: Running;
+  let open: ScratchApp;
 
   beforeAll(async () => {
     open = await deploy({ built: "true", started: "true" });
@@ -311,8 +227,9 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
   });
 });
 
-// agent/agent.ts and the four tool files read ALLOW_ANONYMOUS_ACCESS when
-// the agent is built, and the tool files read it again when it starts. The
+// agent/agent.ts and the per-caller tool files read ALLOW_ANONYMOUS_ACCESS
+// when the agent is built, and the tool files read it again when it starts,
+// through offeredToIdentifiedCallers (agent/lib/caller.ts). The
 // dangerous disagreement is an agent built closed, with eve's default tools
 // compiled in, started open: anonymous callers are admitted. This pins what
 // eve does then, which is refuse every request, so an upgrade that started
@@ -323,7 +240,7 @@ describe.each([
 ] as const)(
   "an agent built with ALLOW_ANONYMOUS_ACCESS=$built and started with $started",
   ({ built, started, detail }) => {
-    let mismatched: Running;
+    let mismatched: ScratchApp;
 
     beforeAll(async () => {
       mismatched = await deploy({ built, started });

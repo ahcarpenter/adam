@@ -3,6 +3,9 @@ import { otelIntegration } from "eve/instrumentation/otel";
 import { AGENT_NAME } from "#lib/agent-name";
 import { parseEnv } from "#lib/env";
 import { braintrustProject } from "#lib/environment";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 const env = parseEnv();
 

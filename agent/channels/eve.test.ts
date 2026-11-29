@@ -5,11 +5,9 @@ import { validEnv } from "#lib/env.fixtures";
 import { VERCEL_SIGN_IN_ISSUER } from "#lib/vercel-sign-in";
 import { createSigner, issuerDocuments } from "#lib/vercel-sign-in.fixtures";
 
-vi.mock("#lib/logger", () => ({ ensureLogger: () => {} }));
-vi.mock("#lib/metrics", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("#lib/metrics")>()),
-  ensureMetrics: () => {},
-}));
+// The walk is under test, not the pipelines, so the process stays
+// unbootstrapped: no exporter or error-tracking client starts.
+vi.mock("#lib/telemetry", () => ({ ensureTelemetry: () => {} }));
 
 // eve keeps the auth list inside the route handlers it builds, so the walk
 // is run here through eve's own routeAuth over the list the channel passed

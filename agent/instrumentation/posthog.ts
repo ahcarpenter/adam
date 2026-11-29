@@ -2,6 +2,9 @@ import { PostHogSpanProcessor } from "@posthog/ai/otel";
 import { otelIntegration } from "eve/instrumentation/otel";
 import { parseEnv } from "#lib/env";
 import { attributeStep } from "#lib/step-attribution";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 const env = parseEnv();
 
