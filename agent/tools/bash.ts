@@ -1,13 +1,7 @@
-import { defineDynamic } from "eve/tools";
 import { bash } from "eve/tools/bash";
-import { identifiedCaller } from "#lib/caller";
-import { parseEnv } from "#lib/env";
+import { offeredToIdentifiedCallers } from "#lib/caller";
 
-// eve's sandbox shell, decided per caller on a deployment that admits
-// anonymous callers and left as eve's own default on every other one. Read
-// the comment in agent/agent.ts before changing this file.
-const forIdentifiedCallers = defineDynamic((ctx) =>
-  identifiedCaller(ctx.session.auth) ? bash : null,
-);
-
-export default parseEnv().ALLOW_ANONYMOUS_ACCESS ? forIdentifiedCallers : bash;
+// eve's sandbox shell, offered only to identified callers on a deployment
+// open to anonymous ones. Read the comment in agent/agent.ts before changing
+// this file.
+export default offeredToIdentifiedCallers(bash);
