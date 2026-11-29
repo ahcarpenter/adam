@@ -112,11 +112,16 @@ beforeEach(async () => {
     });
   });
 
+  // Bind the token server before choosing the callback port. freePort()
+  // releases the port it finds, so binding afterwards could be handed that
+  // same port, and a test that expects nothing to answer on the callback
+  // port would reach the token server instead.
+  const tokenPort = await listen(tokenServer);
   made.deps = {
     env: {},
     port: await freePort(),
     authorizeEndpoint: "https://vercel.test/oauth/authorize",
-    tokenEndpoint: `http://127.0.0.1:${await listen(tokenServer)}/login/oauth/token`,
+    tokenEndpoint: `http://127.0.0.1:${tokenPort}/login/oauth/token`,
     timeoutMs: 10_000,
     log: (line) => made.log.push(line),
     open: (url) => {
