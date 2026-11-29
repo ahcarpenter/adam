@@ -437,6 +437,25 @@ describe("onAnonymousTurnEnded", () => {
     );
   });
 
+  it("logs a non-Error failure as its string form", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw "offline";
+    });
+    const warn = vi
+      .spyOn(winston, "warn")
+      .mockImplementation(() => winston as never);
+
+    await onAnonymousTurnEnded(
+      { type: "turn.settled" },
+      anonymousSession("session-a"),
+    );
+
+    expect(warn).toHaveBeenCalledWith(
+      "anonymous session expiry failed",
+      expect.objectContaining({ reason: "offline" }),
+    );
+  });
+
   // winston is one of the things that can be failing when Redis is, and a
   // throw from the hook's own log call must not escape the hook either.
   it("contains a failing logger", async () => {
