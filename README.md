@@ -164,8 +164,10 @@ pnpm dev
 ## Commands
 
 ```text
+pnpm check          # every CI gate, as CI runs it (run before a pull request)
 pnpm dev            # eve dev (TUI at http://127.0.0.1:2000)
 pnpm build          # eve build
+pnpm build:check    # compile-only eve build with CI's placeholder environment
 pnpm typecheck      # tsc
 pnpm lint           # biome lint --write . (auto-fix)
 pnpm lint:check     # biome lint . (no writes)

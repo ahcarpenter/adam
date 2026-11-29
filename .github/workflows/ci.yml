@@ -13,6 +13,10 @@ permissions:
 jobs:
   ci:
     runs-on: ubuntu-latest
+    # A run takes about a minute. The ceiling leaves room for the real-eve
+    # tests' 300-second setups while stopping a hung build well before
+    # GitHub's 6-hour default.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -26,40 +30,24 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Lint (biome ci)
-        run: pnpm lint:ci
-
-      - name: Format check (prettier)
-        run: pnpm exec prettier --check "**/*.{md,yml,yaml,css}"
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      # tsc does not run eve's compiler, so extension contract breaks, tool
-      # discovery errors, and bundler failures are invisible to every other
-      # step here — a dependency bump can pass CI and fail only at deploy.
-      # The values are placeholders: agent.ts validates the environment at
-      # module load, which discovery triggers, but nothing connects during a
-      # build. The model runs through the Vercel AI Gateway, whose credential
-      # is only needed for a model call, so the build sets none.
+      # One script runs every gate, so CI and a contributor's machine run the
+      # same sequence: see "check" in package.json.
+      #
+      # Its build step matters because tsc does not run eve's compiler, so
+      # extension contract breaks, tool discovery errors, and bundler failures
+      # are invisible to every other gate - a dependency bump could pass and
+      # fail only at deploy. "build:check" sets placeholder values: agent.ts
+      # validates the environment at module load, which discovery triggers,
+      # but nothing connects during a build. The model runs through the Vercel
+      # AI Gateway, whose credential is only needed for a model call, so the
+      # build sets none.
       # Off Vercel, eve prepares the sandbox on whatever provider the runner
       # has, Docker on ubuntu-latest, and records that choice in the build.
       # This output is never deployed, so it skips sandbox preparation rather
       # than build a Docker sandbox nothing uses. Vercel builds still prepare
       # Vercel Sandbox as usual.
-      - name: Build (eve compile + bundle)
-        run: pnpm build --skip-sandbox-prewarm
-        env:
-          UPSTASH_REDIS_REST_URL: https://ci.upstash.io
-          UPSTASH_REDIS_REST_TOKEN: ci-token
-          BRAINTRUST_API_KEY: ci-key
-          POSTHOG_PROJECT_TOKEN: phc_ci
-
-      - name: Dead code
-        run: pnpm knip
-
-      - name: Tests with coverage
-        run: pnpm test:coverage
+      - name: Check (every gate)
+        run: pnpm check
 
       # The 95% project/patch gate in codecov.yml activates once the
       # CODECOV_TOKEN repository secret is set; until then the upload fails
