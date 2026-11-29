@@ -13,8 +13,9 @@ import { recordToolCall, recordTurn, type TurnOutcome } from "./metrics";
 //
 // Failure lines carry eve's error `code`, `message` (as `reason`) and
 // `errorId`, built by errorFields below. The message is written by
-// whatever failed and can quote model input or a tool payload, which makes PostHog Logs another store holding message content —
-// the same categories the trace policy in agent/instrumentation/otel.ts
+// whatever failed and can quote model input or a tool payload, which
+// makes PostHog Logs another store holding message content — the same
+// categories the trace policy in agent/instrumentation/otel.ts
 // already sends to Braintrust and PostHog.
 
 /**
