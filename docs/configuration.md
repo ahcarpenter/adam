@@ -402,8 +402,8 @@ Before turning it on:
   they expire 24 hours after the session's last turn. Signed-in callers' data is not
   expired by this, nor any other principal's, and the extension's own deployment-wide
   chat-history `ttlSeconds` stays off. The memory keys are not searched for:
-  `agent/tools/agentkit__save_memory.ts` replaces the extension's `save_memory` for
-  anonymous callers, and writes each memory together with its entry in a per-session
+  `agent/tools/agentkit__save_memory.ts` replaces the extension's `save_memory`, and
+  for an anonymous caller writes each memory together with its entry in a per-session
   set, `adam:session-memory-keys:<session>`, in one Redis transaction, so no memory
   exists outside that set. A turn's expiry therefore costs two Redis round trips
   however large the database is. The same transaction gives the memory and the set

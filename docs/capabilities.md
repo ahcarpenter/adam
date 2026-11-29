@@ -11,9 +11,14 @@
   anonymous callers, who all share one principal id and are keyed by session id
   instead (`agent/lib/agentkit-user.ts`), and that anonymous data expires 24
   hours after the session's last turn (`agent/hooks/anonymous-expiry.ts`).
-  `agent/tools/agentkit__recall_memory.ts` replaces the extension's recall so
-  that a recall with no query lists up to 100 memories, newest first, and says
-  when there are more, instead of the 5 a query recalls.
+  Both memory tools are adam's own (`agent/tools/agentkit__recall_memory.ts`,
+  `agent/tools/agentkit__save_memory.ts`), with the extension's names and input
+  schemas: in a built agent the extension's own memory tools read a copy of its
+  config that the mount never binds, so they would ignore both the key above and
+  the recall settings. The memory store and those settings are in
+  `agent/lib/agentkit-memory.ts`. A recall with a query returns the top 5 by
+  keyword score; one with no query lists up to 100 memories, newest first, and
+  says when there are more.
 - `agent/channels/eve.ts` — sliding-window rate limit (20 req/min per caller,
   403 over the limit) via `createRateLimitAuth` from `@upstash/agentkit-eve`,
   ahead of the real authenticators.

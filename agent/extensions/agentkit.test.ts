@@ -14,16 +14,12 @@ import { validEnv } from "#lib/env.fixtures";
 // stubbed below and be counted as Upstash round trips, so they stay off.
 vi.mock("#lib/telemetry", () => ({ ensureTelemetry: () => {} }));
 
-// These tests run the extension's own tools over this repository's mount and
-// read the commands they send to Upstash, because the keys in those commands
-// are what decides whether two callers share memory and chat history.
-
-// eve binds a mount's config under the extension's namespace, which its
-// bundler supplies. Outside a build the package falls back to this ambient
-// scope, so setting it before the package loads lets the mount bind as it
-// does at runtime.
-const configScope = Symbol.for("eve.ext-config-scope");
-const ambient = globalThis as Record<symbol, unknown>;
+// These tests run adam's memory tools and the extension's chat-history tools
+// over this repository's mount and read the commands they send to Upstash,
+// because the keys in those commands are what decides whether two callers
+// share memory and chat history. Here the mount and the tools share one
+// module instance, as they do not in a built agent;
+// agent/lib/agentkit-memory.test.ts runs the memory tools without the mount.
 
 type Tool = { execute(input: unknown, ctx: unknown): Promise<unknown> };
 
@@ -33,9 +29,6 @@ type Tool = { execute(input: unknown, ctx: unknown): Promise<unknown> };
 // definitions; calling it is what eve does.
 const resolver: unique symbol = Symbol.for("eve.dynamic");
 type DynamicTool = { [resolver](ctx: unknown): Tool | null };
-
-/** adam's agent/tools/agentkit__recall_memory.ts, which replaces the extension's. */
-let recallOverride: Tool;
 
 let tools: {
   save_memory: Tool;
@@ -65,13 +58,19 @@ let extensionSave: Tool;
 /**
  * The memory documents the stubbed search index holds, in the index's own
  * order, which is not the order they were saved in. Every search returns
- * them, up to its LIMIT, whatever its filter.
+ * them, up to its LIMIT, whatever its filter, each with its score: 1 unless
+ * it names another.
  */
-let indexed: { key: string; text: string; createdAt: number }[] = [];
+let indexed: {
+  key: string;
+  text: string;
+  createdAt: number;
+  score?: number;
+}[] = [];
 
 /** What Upstash sends for one search hit: the key, a score, the document. */
-function hit({ key, ...document }: (typeof indexed)[number]) {
-  return [key, "1", [["$", JSON.stringify(document)]]];
+function hit({ key, score = 1, ...document }: (typeof indexed)[number]) {
+  return [key, String(score), [["$", JSON.stringify(document)]]];
 }
 
 beforeAll(async () => {
@@ -123,17 +122,15 @@ beforeAll(async () => {
       );
     },
   );
-  ambient[configScope] = "agentkit";
   await import("./agentkit");
+  const extension = await import("@upstash/agentkit-eve-extension/tools");
+  extensionSave = extension.save_memory as unknown as Tool;
   tools = {
-    ...(await import("@upstash/agentkit-eve-extension/tools")),
+    ...extension,
+    // adam's own memory tools, which replace the extension's at runtime.
+    save_memory: (await import("#tools/agentkit__save_memory")).default,
+    recall_memory: (await import("#tools/agentkit__recall_memory")).default,
   } as unknown as typeof tools;
-  extensionSave = tools.save_memory;
-  // adam's own save_memory, which replaces the extension's at runtime.
-  tools.save_memory = (await import("#tools/agentkit__save_memory"))
-    .default as unknown as Tool;
-  recallOverride = (await import("#tools/agentkit__recall_memory"))
-    .default as unknown as Tool;
 });
 
 beforeEach(() => {
@@ -147,7 +144,6 @@ beforeEach(() => {
 });
 
 afterAll(() => {
-  delete ambient[configScope];
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -171,9 +167,9 @@ function historyTool(tool: DynamicTool, ctx: unknown): Tool {
 }
 
 /**
- * One caller using everything the extension keys by user: saving and
- * recalling a memory, then reading and searching chat history. Returns the
- * Upstash commands that took.
+ * One caller using everything keyed by user: saving and recalling a memory,
+ * then reading and searching chat history. Returns the Upstash commands
+ * that took.
  */
 async function visit(ctx: ReturnType<typeof session>) {
   const from = commands.length;
@@ -322,11 +318,12 @@ describe("agentkit extension user keys", () => {
   });
 });
 
-// adam's save_memory replaces the extension's to save an anonymous memory
-// and record it for the expiry in one transaction; see
-// agent/lib/anonymous-expiry.ts. These pin that it stores what the
-// extension would, and what it costs, which with the expiry is the whole of
-// adam's own cost per turn.
+// adam's save_memory replaces the extension's: it saves an anonymous memory
+// and records it for the expiry in one transaction (see
+// agent/lib/anonymous-expiry.ts), and saves any other caller's through
+// adam's own store. These pin that it stores what the extension would, and
+// what it costs, which with the expiry is the whole of adam's own cost per
+// turn.
 describe("adam's save_memory", () => {
   const user = {
     attributes: {},
@@ -394,7 +391,7 @@ describe("adam's save_memory", () => {
     ]);
   });
 
-  it("leaves a signed-in caller's save to the extension alone", async () => {
+  it("saves a signed-in caller's memory under their own key, in one write", async () => {
     await tools.save_memory.execute(
       { text: "prefers oolong" },
       session("session-a", user),
@@ -472,7 +469,7 @@ describe("recall_memory override", () => {
   it("lists every memory, newest first, when there are more than the 5 a query recalls", async () => {
     indexed = unordered(memoriesOf(userKey, 30));
 
-    const listed = (await recallOverride.execute(
+    const listed = (await tools.recall_memory.execute(
       {},
       session("session-a", user),
     )) as { memories: { text: string; savedAt: string }[]; truncated: boolean };
@@ -485,7 +482,7 @@ describe("recall_memory override", () => {
   });
 
   it("asks the index for one more than it lists, filtered to the caller's memories", async () => {
-    await recallOverride.execute({}, session("session-a", user));
+    await tools.recall_memory.execute({}, session("session-a", user));
 
     expect(memorySearchesOf(commands)).toEqual([
       {
@@ -501,7 +498,7 @@ describe("recall_memory override", () => {
   it("lists 100 and says it is truncated when the caller has more", async () => {
     indexed = unordered(memoriesOf(userKey, 150));
 
-    const listed = (await recallOverride.execute(
+    const listed = (await tools.recall_memory.execute(
       {},
       session("session-a", user),
     )) as { memories: { text: string }[]; truncated: boolean };
@@ -517,7 +514,7 @@ describe("recall_memory override", () => {
   it("is not truncated at exactly 100", async () => {
     indexed = unordered(memoriesOf(userKey, 100));
 
-    const listed = (await recallOverride.execute(
+    const listed = (await tools.recall_memory.execute(
       {},
       session("session-a", user),
     )) as { memories: unknown[]; truncated: boolean };
@@ -531,42 +528,85 @@ describe("recall_memory override", () => {
       { key: `agentkit:memory:${userKey}:old`, text: "old", createdAt: 0 },
     ];
 
-    const listed = await recallOverride.execute({}, session("session-a", user));
+    const listed = await tools.recall_memory.execute(
+      {},
+      session("session-a", user),
+    );
 
     expect(listed).toEqual({ memories: [{ text: "old" }], truncated: false });
   });
 
   it("treats a blank query as a listing, as the extension does", async () => {
-    await recallOverride.execute({ query: "  " }, session("session-a", user));
+    await tools.recall_memory.execute(
+      { query: "  " },
+      session("session-a", user),
+    );
 
     expect(memorySearchesOf(commands).map(({ limit }) => limit)).toEqual([101]);
   });
 
   it("lists an anonymous session's own memories", async () => {
-    await recallOverride.execute({}, session("session-a", anonymous));
+    await tools.recall_memory.execute({}, session("session-a", anonymous));
 
     expect(searchesOf(commands)).toEqual([
       { store: "memory", userId: "session-a" },
     ]);
   });
 
-  it("leaves a recall with a query exactly as the extension's", async () => {
-    indexed = memoriesOf(userKey, 8);
-    const ctx = session("session-a", user);
+  it.each([
+    ["an anonymous caller", anonymous, "session-a"],
+    ["a signed-in caller", user, userKey],
+  ])(
+    "recalls a query for %s by keyword alone, the top 5 of their own memories",
+    async (_, caller, key) => {
+      await tools.recall_memory.execute(
+        { query: "tea" },
+        session("session-a", caller),
+      );
 
-    const ours = await recallOverride.execute({ query: "tea" }, ctx);
-    const oursSent = memorySearchesOf(commands);
-    commands.length = 0;
-    const theirs = await tools.recall_memory.execute({ query: "tea" }, ctx);
+      expect(memorySearchesOf(commands)).toEqual([
+        {
+          filter: {
+            userId: { $eq: key },
+            $mustNot: [{ sessionId: { $regex: ".+" } }],
+            text: { $smart: "tea" },
+          },
+          limit: 5,
+        },
+      ]);
+    },
+  );
 
-    expect(ours).toEqual(theirs);
-    expect(oursSent).toEqual(memorySearchesOf(commands));
-    expect(oursSent).toEqual([
-      expect.objectContaining({
-        filter: expect.objectContaining({ text: { $smart: "tea" } }),
-        limit: 5,
-      }),
+  it("answers a query with each memory's text and score, leaving out a score under 1", async () => {
+    indexed = [
+      {
+        key: `agentkit:memory:${userKey}:a`,
+        text: "oolong",
+        createdAt: 1,
+        score: 2.5,
+      },
+      {
+        key: `agentkit:memory:${userKey}:b`,
+        text: "tea",
+        createdAt: 2,
+        score: 1,
+      },
+      {
+        key: `agentkit:memory:${userKey}:c`,
+        text: "coffee",
+        createdAt: 3,
+        score: 0.4,
+      },
+    ];
+
+    const recalled = await tools.recall_memory.execute(
+      { query: "tea" },
+      session("session-a", user),
+    );
+
+    expect(recalled).toEqual([
+      { text: "oolong", score: 2.5 },
+      { text: "tea", score: 1 },
     ]);
-    expect(ours).toHaveLength(5);
   });
 });
