@@ -1,20 +1,19 @@
-<img src="docs/assets/thumbnail.png" alt="eve Enterprise Starter: memory and RAG, traces and logs, evals, and strict CI gates for eve agents, already wired together. Built on eve, Upstash, Braintrust, PostHog, and OpenTelemetry." width="100%">
+<img src="docs/assets/thumbnail.png" alt="adam: memory and RAG, traces and logs, evals, and strict CI gates for eve agents, already wired together. Built on eve, Upstash, Braintrust, PostHog, and OpenTelemetry." width="100%">
 
 # adam
 
 [![CI](https://img.shields.io/github/actions/workflow/status/ahcarpenter/adam/ci.yml?branch=main&label=CI&logo=githubactions&style=flat-square&logoColor=FFF&labelColor=000&color=000)](https://github.com/ahcarpenter/adam/actions/workflows/ci.yml)
 [![Apache-2.0 license](https://img.shields.io/github/license/ahcarpenter/adam?label=License&logo=opensourceinitiative&style=flat-square&logoColor=FFF&labelColor=000&color=000)](https://github.com/ahcarpenter/adam/blob/main/LICENSE)
 [![Node 24.x](https://img.shields.io/badge/Node-24.x-000?logo=nodedotjs&style=flat-square&logoColor=FFF&labelColor=000&color=000)](https://nodejs.org)
-[![Built with eve](https://img.shields.io/badge/Built%20with-eve-000?logo=vercel&style=flat-square&logoColor=FFF&labelColor=000&color=000)](https://eve.dev)
 
-Meet **adam**, a production-shaped starting point for [eve](https://eve.dev) agents,
-with observability, evals, dependency automation, and a 95% coverage gate already wired
-together.
+Meet **adam**, a starting point for [eve](https://eve.dev) agents that are meant to run
+in production, with logging and tracing, evals (automated tests of the agent's
+answers), dependency updates, and a 95% test coverage gate already wired together.
 
-adam gives your agent memory, document search, and chat history on Upstash Redis, sends
-its logs and AI traces to PostHog and Braintrust, and runs lint, type checks, tests, and
-a real `eve build` in CI. You fork it and delete what you do not need, instead of
-assembling it a second time.
+adam gives your agent memory, document search, and chat history (stored in Upstash
+Redis), sends its logs and a trace of every model call to PostHog and Braintrust, and
+runs lint, type checks, tests, and a real `eve build` in CI. You fork it and delete
+what you do not need, instead of assembling it a second time.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fahcarpenter%2Fadam&project-name=adam&repository-name=adam&env=BRAINTRUST_API_KEY%2CPOSTHOG_PROJECT_TOKEN&envDescription=Braintrust%20API%20key%20and%20PostHog%20project%20token.%20The%20build%20fails%20until%20both%20are%20set.%20Upstash%20Redis%20is%20provisioned%20for%20you%2C%20and%20the%20model%20runs%20through%20Vercel%20AI%20Gateway%20and%20needs%20no%20key.&envLink=https%3A%2F%2Fgithub.com%2Fahcarpenter%2Fadam%2Fblob%2Fmain%2Fdocs%2Fconfiguration.md&stores=%5B%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22upstash%22%2C%22productSlug%22%3A%22upstash-kv%22%2C%22protocol%22%3A%22storage%22%7D%5D&demo-title=adam%20live%20demo&demo-description=Conversations%20are%20recorded.%20No%20chat%20page%20in%20the%20browser%3A%20chat%20from%20eve%27s%20terminal%20client.&demo-url=https%3A%2F%2Fadam-umber.vercel.app&demo-image=https%3A%2F%2Fraw.githubusercontent.com%2Fahcarpenter%2Fadam%2Fmain%2Fdocs%2Fassets%2Fthumbnail.png)
 
@@ -27,6 +26,59 @@ conversations are recorded. [Deploy to Vercel](#deploy-to-vercel) explains both.
 [Capabilities](docs/capabilities.md) ·
 [Contributing](CONTRIBUTING.md) ·
 [eve docs](https://eve.dev/docs)
+
+## Quick start
+
+You need:
+
+- [Node.js](https://nodejs.org) `24.x` and pnpm `12.x`
+- An [Upstash](https://upstash.com) Redis database, for its REST URL and token
+- A [Braintrust](https://www.braintrust.dev) API key
+- A [PostHog](https://posthog.com) project token
+- A [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) API key, or a Vercel project
+  linked to your copy
+- Optionally, Docker, for the agent's sandbox in a local `pnpm build`; see
+  [Development](CONTRIBUTING.md#development)
+
+1. Click **Use this template** at the top of the GitHub page, or clone it:
+
+   ```sh
+   git clone https://github.com/ahcarpenter/adam.git
+   cd adam
+   pnpm install
+   ```
+
+2. Fill in the environment - startup validates every variable, in every mode:
+
+   ```sh
+   cp env.example .env.local
+   ```
+
+   Every variable without a default must be filled: the Upstash Redis URL and token
+   (under the `UPSTASH_REDIS_REST_` names or the Vercel Marketplace's `KV_REST_API_`
+   names), `BRAINTRUST_API_KEY`, and `POSTHOG_PROJECT_TOKEN` (or the Vercel
+   Marketplace's `NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC_POSTHOG_HOST`).
+   See [Configuration](docs/configuration.md) for the full table.
+
+3. Add a model credential. The model runs through the Vercel AI Gateway, so a local run
+   also needs a gateway credential, which startup does not check. The simplest is an
+   AI Gateway API key: set `AI_GATEWAY_API_KEY` in `.env.local`. A linked Vercel
+   project works too. [Model access](docs/configuration.md#model-access) covers both
+   paths, and what a Vercel team needs before the first call.
+
+4. Start the agent:
+
+   ```sh
+   pnpm dev
+   ```
+
+   This opens eve's terminal UI, where you chat with the agent, and serves it on
+   `http://127.0.0.1:2000`. To run the server alone, use `pnpm dev --no-ui`; it is
+   up when it prints:
+
+   ```text
+   [DEV] ready at http://127.0.0.1:2000/
+   ```
 
 ## Deploy to Vercel
 
@@ -47,28 +99,21 @@ reaches with its own project credentials and bills to the team's AI Gateway cred
 
 See [Configuration](docs/configuration.md) for what each value is.
 
-A deployed copy is closed: until you add a sign-in provider or set
-`ALLOW_ANONYMOUS_ACCESS=true`, it answers only the project's own deployments and its
-Vercel team. To let people in, register a
-[Sign in with Vercel](https://vercel.com/docs/sign-in-with-vercel) app on your team and
-set its client ID as `VERCEL_APP_CLIENT_ID`. Anyone who signs in is then a named user
-with their own memory and chat history, and `pnpm connect <url>` signs in from a
-terminal and opens eve's client. It takes no vendor account, no secret, and no package;
-the cost is that only someone with a Vercel account can sign in. A signed-in user's
-conversations are traced in full, like every conversation.
+A deployed copy is closed by default. Read [Sign-in](docs/configuration.md#sign-in) and
+[Anonymous access](docs/configuration.md#anonymous-access) before you open it:
 
-Signing in is access, not only an identity. A signed-in caller can run commands in the
-agent's sandbox, read and write files there, fetch web pages, and spend the model
-budget, and an app admits any Vercel account unless you restrict it to your team.
-Decide who may sign in, and set a spend limit, first.
-`ALLOW_ANONYMOUS_ACCESS=true` opens a deployment to anyone instead, or as well: a
-visitor who does not sign in can chat and has none of those tools, and a signed-in
-caller keeps the shell, file, and web-fetch tools. See
-[Sign-in](docs/configuration.md#sign-in) and
-[Anonymous access](docs/configuration.md#anonymous-access) before opening it.
+- **Closed** (the default) - only the project's own deployments and its Vercel team get
+  in.
+- **Sign in with Vercel** (`VERCEL_APP_CLIENT_ID`) - anyone who signs in is a named user
+  with their own memory and chat history, and can run the agent's sandbox shell, file,
+  and web-fetch tools and spend the model budget. `pnpm connect <url>` signs in from a
+  terminal. An app admits any Vercel account unless you restrict it to your team:
+  decide who may sign in, and set a spend limit, first.
+- **Anonymous** (`ALLOW_ANONYMOUS_ACCESS=true`) - anyone can chat without signing in,
+  with none of those tools; a signed-in caller keeps them.
 
 The button also shows a demo card for a live deployment of this repository at
-<https://adam-umber.vercel.app>, which has been opened that way. It has no chat page in
+<https://adam-umber.vercel.app>, which is open both anonymously and with sign-in. It has no chat page in
 the browser: the page at that address shows eve's status and the terminal connect
 command. Chat with it from eve's terminal client, without signing in:
 
@@ -86,43 +131,6 @@ npx eve remote connect --url https://adam-umber.vercel.app
   tools, and web fetch, with their own memory and chat history.
 - **It runs under a spend limit.** When the limit is used up, the demo can be
   unavailable.
-
-## Quick start
-
-Requires [Node.js](https://nodejs.org) `24.x` and pnpm `12.x`.
-
-Click **Use this template** above, or clone it:
-
-```sh
-git clone https://github.com/ahcarpenter/adam.git
-cd adam
-pnpm install
-```
-
-Fill in the environment - startup validates every variable, in every mode:
-
-```sh
-cp env.example .env.local
-```
-
-Every variable without a default must be filled: the Upstash Redis URL and token (under
-the `UPSTASH_REDIS_REST_` names or the Vercel Marketplace's `KV_REST_API_` names),
-`BRAINTRUST_API_KEY`, and `POSTHOG_PROJECT_TOKEN` (or the Vercel Marketplace's
-`NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN` and `NEXT_PUBLIC_POSTHOG_HOST`). See
-[Configuration](docs/configuration.md) for the full table.
-
-The model runs through the Vercel AI Gateway, so a local run also needs a gateway
-credential, which startup does not check. The simplest is an AI Gateway API key: set
-`AI_GATEWAY_API_KEY` in `.env.local`. A linked Vercel project works too.
-[Model access](docs/configuration.md#model-access) covers both paths, and what a Vercel
-team needs before the first call.
-
-Then start the agent:
-
-```sh
-# TUI at http://127.0.0.1:2000
-pnpm dev
-```
 
 ## What's included
 
@@ -151,9 +159,9 @@ pnpm dev
 
 - **Fails fast, everywhere.** An incomplete environment stops the process at module
   load - in local dev too, not only in production.
-- **Instrumentation cannot take down the agent.** Every hook runs inside `neverThrow`.
-  A hook that throws fails the turn it runs in, so a failing log or metric call is
-  caught there rather than ending a user's turn.
+- **Instrumentation cannot take down the agent.** eve fails a turn when a hook throws,
+  so every hook catches its own errors: a failing log or metric call cannot end a
+  user's turn.
 - **Signals earn their place.** Each metric and log line maps to a question on-call
   actually has to answer; cardinality stays in logs and traces, not in metric labels.
 - **CI builds, not just typechecks.** `tsc` does not run eve's compiler, so CI runs
@@ -161,12 +169,22 @@ pnpm dev
 - **The reasoning is written down.** Comments and docs say why a decision was made, not
   what the line does.
 
+## When not to use this
+
+adam is opinionated. The model runs through the Vercel AI Gateway, storage is Upstash
+Redis, and telemetry goes to Braintrust and PostHog; startup refuses to run without the
+Upstash, Braintrust, and PostHog values. Swapping any of them means editing code, not
+only configuration. Sign-in is Sign in with Vercel only, and the agent has no chat page
+in the browser. If those choices do not fit, start from [eve](https://eve.dev/docs)
+itself.
+
 ## Commands
 
 ```text
 pnpm check          # every CI gate, as CI runs it (run before a pull request)
-pnpm dev            # eve dev (TUI at http://127.0.0.1:2000)
+pnpm dev            # eve dev (terminal UI; server on http://127.0.0.1:2000)
 pnpm build          # eve build
+pnpm start          # eve start (serve the built app)
 pnpm build:check    # compile-only eve build with CI's placeholder environment
 pnpm typecheck      # tsc
 pnpm lint           # biome lint --write . (auto-fix)
