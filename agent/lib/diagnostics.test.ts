@@ -38,6 +38,9 @@ describe("ensureOtelDiagnostics", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    delete (globalThis as Record<symbol, unknown>)[
+      Symbol.for("adam.once-per-process.otel-diagnostics")
+    ];
   });
 
   it("installs a console diag logger at error level", async () => {
@@ -54,6 +57,14 @@ describe("ensureOtelDiagnostics", () => {
     const { ensureOtelDiagnostics } = await import("./diagnostics");
     ensureOtelDiagnostics();
     ensureOtelDiagnostics();
+
+    expect(diag.setLogger).toHaveBeenCalledTimes(1);
+  });
+
+  it("installs once per process when the module is loaded twice", async () => {
+    (await import("./diagnostics")).ensureOtelDiagnostics();
+    vi.resetModules();
+    (await import("./diagnostics")).ensureOtelDiagnostics();
 
     expect(diag.setLogger).toHaveBeenCalledTimes(1);
   });

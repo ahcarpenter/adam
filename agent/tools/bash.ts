@@ -2,6 +2,9 @@ import { defineDynamic } from "eve/tools";
 import { bash } from "eve/tools/bash";
 import { identifiedCaller } from "#lib/caller";
 import { parseEnv } from "#lib/env";
+import { ensureTelemetry } from "#lib/telemetry";
+
+ensureTelemetry();
 
 // eve's sandbox shell, decided per caller on a deployment that admits
 // anonymous callers and left as eve's own default on every other one. Read

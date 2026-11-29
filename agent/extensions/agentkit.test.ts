@@ -10,6 +10,10 @@ import {
 import { expireAnonymousSession } from "#lib/anonymous-expiry";
 import { validEnv } from "#lib/env.fixtures";
 
+// The process's own pipelines would send their exports through the fetch
+// stubbed below and be counted as Upstash round trips, so they stay off.
+vi.mock("#lib/telemetry", () => ({ ensureTelemetry: () => {} }));
+
 // These tests run the extension's own tools over this repository's mount and
 // read the commands they send to Upstash, because the keys in those commands
 // are what decides whether two callers share memory and chat history.

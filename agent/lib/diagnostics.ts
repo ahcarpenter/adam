@@ -1,6 +1,5 @@
 import { DiagConsoleLogger, DiagLogLevel, diag } from "@opentelemetry/api";
-
-let installed = false;
+import { oncePerProcess } from "./process-once";
 
 /**
  * Surfaces OpenTelemetry's own failures. Exporters and batch processors
@@ -12,11 +11,14 @@ let installed = false;
  * reported through winston would be bridged back into the log exporter that
  * just failed, and each failure would generate the next one. Console output
  * is picked up by the platform's own runtime logs.
+ *
+ * Installed once per process, like the providers it reports on: `diag` is
+ * the process's, however many copies of this module the process loads.
  */
 export function ensureOtelDiagnostics(): void {
-  if (installed) return;
-  installed = true;
-  diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ERROR);
+  oncePerProcess("otel-diagnostics", () => {
+    diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.ERROR);
+  });
 }
 
 /**

@@ -7,8 +7,8 @@ import { flushOnExit } from "./shutdown";
  * Self-configuring bootstrap, matching ensureLogger(): each eve worker
  * process starts PostHog Error Tracking once, however many copies of this
  * module it loads (agent/lib/process-once.ts). A crash is only reported by
- * the process it happens in, so every module that bootstraps the logger
- * calls this too.
+ * a process that started it, so ensureTelemetry() (agent/lib/telemetry.ts)
+ * starts it wherever it starts the logger.
  *
  * The client's exception autocapture listens for uncaught exceptions and
  * unhandled rejections and sends each to PostHog Error Tracking. It keeps
