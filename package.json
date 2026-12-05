@@ -20,10 +20,12 @@
     "format:prettier": "prettier \"**/*.{md,yml,yaml,css}\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:affected": "node scripts/ci.ts affected-tests",
     "eval": "eve eval",
     "connect": "node scripts/connect.ts",
     "knip": "knip",
-    "check": "pnpm lint:ci && pnpm format:check && pnpm typecheck && pnpm build:check && pnpm knip && pnpm test:coverage",
+    "check": "pnpm check:rules && pnpm test:coverage",
+    "check:rules": "pnpm lint:ci && pnpm format:check && pnpm typecheck && pnpm build:check && pnpm knip",
     "prepare": "husky"
   },
   "dependencies": {

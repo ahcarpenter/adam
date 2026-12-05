@@ -148,8 +148,11 @@ npx eve remote connect --url https://adam-umber.vercel.app
   collector. The design, the three
   alerts worth paging on, and how to verify the pipeline are in
   [docs/observability.md](docs/observability.md).
-- **Quality gates in CI** - Biome, Prettier, `tsc`, a real `eve build`, Knip, and Vitest
-  at 95% project and patch coverage through Codecov.
+- **Quality gates in CI** - Biome, Prettier, `tsc`, a real `eve build`, and Knip at
+  commit and on every pull request; the tests a pull request can affect, within 5
+  minutes; and the whole Vitest suite at 95% project and patch coverage through Codecov
+  after every push to main, recorded per commit. See
+  [How CI checks a change](CONTRIBUTING.md#how-ci-checks-a-change).
 - **Dependency automation** - Renovate, with the eve/AgentKit contract pairing already
   encoded so a bump cannot silently break `eve build`.
 - **Evals** - deterministic eval suites under `evals/`, reporting to their own
@@ -181,7 +184,8 @@ itself.
 ## Commands
 
 ```text
-pnpm check          # every CI gate, as CI runs it (run before a pull request)
+pnpm check          # every CI gate, as main's CI runs it (run before a pull request)
+pnpm check:rules    # the gates before the tests: lint, format, tsc, eve build, Knip
 pnpm dev            # eve dev (terminal UI; server on http://127.0.0.1:2000)
 pnpm build          # eve build
 pnpm start          # eve start (serve the built app)
@@ -194,6 +198,7 @@ pnpm format         # biome check --write + prettier --write (md/yml/css)
 pnpm format:check   # biome check + prettier --check
 pnpm test           # vitest run
 pnpm test:coverage  # vitest run --coverage (95% thresholds)
+pnpm test:affected  # the tests the changes since --base <ref> (HEAD^1) can affect
 pnpm eval           # eve eval
 pnpm connect <url>  # sign in with Vercel, then open eve's client on a deployed agent
 pnpm knip           # dead code / unused dependency scan

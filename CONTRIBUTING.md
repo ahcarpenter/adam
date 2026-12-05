@@ -48,8 +48,10 @@ Before opening a pull request, run what CI runs:
 pnpm check
 ```
 
-It is the same command CI runs, and it stops at the first gate that fails; the `check`
-script in [`package.json`](package.json) lists the gates. Its build is the compile-only
+It is the command CI runs on main after every push, and it stops at the first gate that
+fails; the `check` script in [`package.json`](package.json) lists the gates. A pull
+request's checks run part of it, as [How CI checks a change](#how-ci-checks-a-change)
+describes. Its build is the compile-only
 `pnpm build:check`, which sets CI's placeholder values for the four required variables,
 so it needs neither Docker nor a filled-in `.env.local`. Those placeholders take
 precedence over `.env.local`; any other variable set there still applies to the build.
@@ -65,6 +67,65 @@ CI runs. Do not deploy output built that way: it may not be able to start its sa
 
 See [docs/configuration.md](docs/configuration.md) for the environment variables and
 [docs/observability.md](docs/observability.md) for how the telemetry is wired.
+
+### How CI checks a change
+
+Three gates, cheapest first. Each catches what the one before it cannot.
+
+1. **At commit: the pre-commit hook.** `pnpm install` installs it. It checks the commit
+   as staged: it sets unstaged edits and untracked files aside while it runs, and puts
+   them back afterward. `git commit --no-verify` skips it.
+   - Biome formats and lints staged TypeScript, JavaScript and JSON; Prettier formats
+     staged Markdown, YAML and CSS.
+   - Any staged TypeScript or JSON file also runs `tsc` and Knip, about a second.
+   - Anything staged under `agent/`, or `package.json` or `pnpm-lock.yaml`, also runs
+     `pnpm build:check`, about 6 seconds: eve's compiler catches what `tsc` cannot.
+2. **On a pull request:
+   [`pull-request.yml`](.github/workflows/pull-request.yml).** Main's ruleset requires
+   its first two checks.
+   - **`rules`** runs `pnpm check:rules`: lint, formatting, types, eve's build and Knip.
+   - **`affected-tests`** runs `pnpm test:affected`, which picks the tests from what the
+     pull request changed. The first rule that matches wins:
+     1. Only documentation changed: no tests.
+     2. A file outside `agent/`, `scripts/` and `evals/` changed, such as
+        `package.json`, the lockfile, a config file or a workflow: every test. Any of
+        them can change how every test builds or runs.
+     3. A file under `agent/` other than a test changed: every test. The slowest tests
+        have eve compile all of `agent/` in a child process, which Vitest's import
+        graph cannot see.
+     4. Otherwise, for tests, `scripts/` and `evals/`: the tests whose imports reach a
+        changed file, by Vitest's import graph. `scripts/process-boundary.test.ts`
+        runs with them, and fails if a test outside `agent/` starts a child process,
+        which would hide its imports from that graph.
+
+     Every test means the whole suite with the 95% coverage thresholds, and its report
+     goes to Codecov. Rule 4 checks 95% over only the source files that changed, and
+     sends Codecov nothing, since Codecov would read a partial report as lost coverage.
+     The job summary says which tests ran and why. The rules are in
+     [`scripts/test-selection.ts`](scripts/test-selection.ts).
+
+   - **`budget`** times both checks against 5 minutes, from the push to the last one
+     finishing. Over the budget it fails and names the largest part. It is not
+     required, so a slow runner queue never blocks a merge.
+3. **On main: [`ci.yml`](.github/workflows/ci.yml).** Every push runs **`full-suite`**,
+   which is `pnpm check` with its coverage report sent to Codecov. Each push gets a run
+   of its own that nothing cancels, so every commit gets its own verdict.
+   - **A pass** is recorded as the ref `refs/full-suite-passed/<commit>`. GitHub deletes
+     runs and check results after 90 days; the ref lasts as long as the repository. List
+     them with `git ls-remote origin 'refs/full-suite-passed/*'`.
+   - **A failure** opens the issue **Main is red**, or comments on it while it is open.
+     It names the commit and the person who merged it. Fix forward with a pull request,
+     or revert the commit. Close the issue by hand once main's newest commit passes:
+     runs can finish out of order, so one passing run does not prove that.
+   - **Production waits for it.** A Vercel Deployment Check holds each production
+     deployment until `full-suite` passes on its commit. **Force Promote** on a
+     deployment in Vercel bypasses the check in an emergency.
+   - **Run it by hand** on any branch from the Actions tab: choose **CI**, then **Run
+     workflow**. That suits a risky change whose pull request ran only some tests. A run
+     by hand records nothing.
+
+[One-time setup](docs/configuration.md#one-time-setup-repo-owner) lists the ruleset
+and the Deployment Check, which a fork sets up itself.
 
 ### Agent tooling
 
@@ -219,10 +280,11 @@ loads them on demand, with nothing to install.
 
 ### Testing expectations
 
-Coverage is gated at 95% for both the project and the patch. The unit-testable surface
-is `agent/lib/**` and `scripts/sign-in.ts`; the files that the eve runtime executes,
-and the `pnpm connect` entry point, are excluded from coverage in both
-[`vitest.config.ts`](vitest.config.ts), which lists them, and
+Coverage is gated at 95% for both the project and the patch, wherever the tests run:
+[How CI checks a change](#how-ci-checks-a-change) says how much of it a pull request
+checks. The unit-testable surface is `agent/lib/**` and `scripts/**`; the files that the
+eve runtime executes, and the entry points of `pnpm connect` and CI, are excluded from
+coverage in both [`vitest.config.ts`](vitest.config.ts), which lists them, and
 [`codecov.yml`](codecov.yml). If you add logic worth testing, put it in `agent/lib/` so
 it can be tested.
 

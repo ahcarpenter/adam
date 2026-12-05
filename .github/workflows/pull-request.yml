@@ -1,0 +1,100 @@
+name: Pull request
+
+# Gates 1 and 2, a pull request is ready to merge (CONTRIBUTING.md, "How CI
+# checks a change"). rules and affected-tests are the checks main's ruleset
+# requires; budget times them against 5 minutes. After the merge, ci.yml runs
+# the full suite on main.
+on:
+  pull_request:
+
+# Read-only by default; the Codecov upload authenticates with CODECOV_TOKEN,
+# not GITHUB_TOKEN. budget asks for the read it needs.
+permissions:
+  contents: read
+
+# A new push to a pull request makes its earlier run's verdict moot.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Lint, formatting, types, eve's build and unused code: see "check:rules"
+      # in package.json, and ci.yml for why the build runs here.
+      - name: Check the rules
+        run: pnpm check:rules
+
+  affected-tests:
+    runs-on: ubuntu-latest
+    # The real-eve tests' setups can take 300 seconds each; the ceiling stops a
+    # hung run well before GitHub's 6-hour default.
+    timeout-minutes: 10
+    steps:
+      # The merge commit and its first parent, the base branch, which the
+      # selection diffs against.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The job summary says which tests ran and why, and where coverage was
+      # checked: see scripts/test-selection.ts.
+      - name: Run the affected tests
+        id: tests
+        run: pnpm test:affected
+
+      # Only a whole-suite run's report goes to Codecov, which posts the 95%
+      # project and patch statuses in codecov.yml.
+      - name: Upload coverage to Codecov
+        if: steps.tests.outputs.upload-coverage == 'true'
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/lcov.info
+
+  budget:
+    # Fails over the budget, but main's ruleset does not require it, so a slow
+    # runner queue never blocks a merge. It reads the run's timings from
+    # GitHub's API, so it needs only Node, not the project's dependencies.
+    needs: [rules, affected-tests]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      - name: Time the checks
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/ci.ts budget rules affected-tests

@@ -15,11 +15,12 @@ integrations. Inspect one with `eve registry view <item>`, then install it with
 
 Before committing, run only the compile and lint checks on your own machine: `pnpm typecheck`
 and `pnpm build:check` to compile, and `pnpm lint:check` to lint. The pre-commit hook
-lints and formats staged files, but it does not compile.
+lints and formats staged files, and runs `tsc`, Knip and eve's build when what you
+staged needs them.
 
 - Never run the full test suite locally.
-- Do not run the tests a change affects as a gate before pushing. CI runs every gate,
-  the full suite included, on each pull request and again after every push to main.
+- Do not run the tests a change affects as a gate before pushing. CI runs them on each
+  pull request, and runs every gate, the full suite included, after every push to main.
 - You may still run a single test you are writing to reproduce a bug, or to show
   that your fix turns it from failing to passing.
 - Report which local checks you ran, and leave the rest to CI.
