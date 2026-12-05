@@ -361,9 +361,12 @@ Before turning it on:
   [What a signed-in caller can use](#what-a-signed-in-caller-can-use). The rule is
   one function, `identifiedCaller` in `agent/lib/caller.ts`, and it judges the caller
   of the turn, not of the session: an anonymous follow-up on a signed-in user's
-  session gets no tools. `web_search` and the sub-agent, with its task tools, do not
-  come back for anyone, because eve fixes those when the agent is built and cannot
-  decide them per caller. To give signed-in callers every default tool, run a
+  session gets no tools. `web_search` and the sub-agent do not come back for anyone,
+  because eve fixes those when the agent is built and cannot decide them per caller.
+  eve's task tools, `eve__task_wait` and `eve__task_cancel`, come with the shell:
+  `bash` hands a command still running after two minutes to a background task, which
+  they wait for or stop, so a caller gets them exactly when it gets `bash`.
+  To give signed-in callers every default tool, run a
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a
   built agent to pin all of this. The two `agentkit__` files beside them are not
