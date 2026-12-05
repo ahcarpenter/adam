@@ -24,6 +24,9 @@ export default defineConfig({
         // The command's entry point: it opens a browser and starts eve's
         // client. Everything it calls is in scripts/sign-in.ts.
         "scripts/connect.ts",
+        // CI's entry point: it runs git, Vitest and GitHub's API. What it
+        // decides is in scripts/test-selection.ts and scripts/pr-budget.ts.
+        "scripts/ci.ts",
       ],
       thresholds: {
         lines: 95,

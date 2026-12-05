@@ -1,22 +1,28 @@
 name: CI
 
+# Gate 3, everything on main works (CONTRIBUTING.md, "How CI checks a change").
+# Every push to main runs the full suite in a run of its own: nothing cancels
+# it, so every commit gets its own verdict, and a Vercel Deployment Check on
+# full-suite holds each production deployment until it passes
+# (docs/configuration.md, "One-time setup"). Run by hand on any branch, it runs
+# the same suite and records nothing. Pull requests run pull-request.yml instead.
 on:
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 # Read-only by default; the Codecov upload authenticates with CODECOV_TOKEN,
-# not GITHUB_TOKEN. Widen per job if a step ever needs to write.
+# not GITHUB_TOKEN. record and report ask for the one write each needs.
 permissions:
   contents: read
 
 jobs:
-  ci:
+  full-suite:
     runs-on: ubuntu-latest
     # A run takes about a minute. The ceiling leaves room for the real-eve
     # tests' 300-second setups while stopping a hung build well before
     # GitHub's 6-hour default.
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -49,11 +55,69 @@ jobs:
       - name: Check (every gate)
         run: pnpm check
 
-      # The 95% project/patch gate in codecov.yml activates once the
-      # CODECOV_TOKEN repository secret is set; until then the upload fails
-      # softly and no coverage status check is reported.
+      # Codecov posts the 95% project and patch statuses in codecov.yml.
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: coverage/lcov.info
+
+  record:
+    # Records that the full suite passed this commit on main as the ref
+    # refs/full-suite-passed/<sha>. GitHub deletes runs and check results after
+    # its retention period; the ref lasts as long as the repository. One ref
+    # per commit, so runs finishing at once never race, and outside refs/heads
+    # and refs/tags, so clones do not fetch it. It checks nothing out, so no
+    # install script ever runs with this job's write token.
+    needs: full-suite
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Record the pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="refs/full-suite-passed/$GITHUB_SHA"
+          if gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="$ref" -f sha="$GITHUB_SHA" > /dev/null 2> "$RUNNER_TEMP/error"; then
+            echo "Recorded $ref"
+          elif grep -q 'Reference already exists' "$RUNNER_TEMP/error"; then
+            # A re-run of a run that already recorded it.
+            echo "$ref was already recorded"
+          else
+            cat "$RUNNER_TEMP/error" >&2
+            exit 1
+          fi
+
+  report:
+    # Main is red: the full suite did not pass a push to main. Opens one issue,
+    # or comments on it while it is open, so its watchers hear of each failure
+    # without a pile of issues. A cancelled suite counts, since a run that hit
+    # its time limit ends cancelled. It is closed by hand: runs can finish out
+    # of order, so one passing run does not prove main's newest commit is green.
+    needs: full-suite
+    if: ${{ always() && github.event_name == 'push' && (needs.full-suite.result == 'failure' || needs.full-suite.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: Main is red
+          MESSAGE: ${{ github.event.head_commit.message }}
+          ACTOR: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          failure="The full suite did not pass on main at ${GITHUB_SHA} (${MESSAGE%%$'\n'*}), merged by @${ACTOR}: ${RUN_URL}"
+          way_out="Fix forward with a pull request, or revert ${GITHUB_SHA}. Close this issue once the newest commit on main passes."
+          number="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "map(select(.title == \"$TITLE\")) | .[0].number // empty")"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$failure"
+          else
+            gh issue create --title "$TITLE" --body "$failure"$'\n\n'"$way_out"
+          fi

@@ -455,6 +455,21 @@ on such a deployment gets web search or the sub-agent.
    README's **Use this template** button — and enable private vulnerability
    reporting, which the advisory link in [SECURITY.md](../SECURITY.md) relies
    on.
+6. **Required checks on main**: under **Settings > Rules > Rulesets**, give the
+   default branch a ruleset that blocks deletion and force pushes and requires
+   the status checks `rules` and `affected-tests` from GitHub Actions. Leave
+   "require branches to be up to date" off, and leave `budget` and Codecov's
+   statuses unrequired. Both checks report on every pull request, docs-only
+   included, so a required check never waits forever;
+   [How CI checks a change](../CONTRIBUTING.md#how-ci-checks-a-change) says
+   what each one runs.
+7. **Releases wait for main's full suite**: in the Vercel project's
+   **Settings > Build and Deployment > Deployment Checks**, choose **Add
+   Checks**, then **GitHub**, and select the check `full-suite`. Vercel still
+   builds every push to main, but assigns a production deployment to your
+   domains only once `full-suite` passes on its commit. It needs the project
+   linked through Vercel for GitHub and automatic production aliasing left on.
+   **Force Promote** on a deployment's page bypasses the check in an emergency.
 
 ## Dependency pinning
 
