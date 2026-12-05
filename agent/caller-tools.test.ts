@@ -30,6 +30,22 @@ const clientId = "cl_adam_test";
 // The five of eve's default tools that can be decided per caller.
 const perCaller = ["bash", "edit_file", "read_file", "web_fetch", "write_file"];
 
+// What eve offers a caller who gets those five, sorted as the mock model
+// reports them. eve adds its task tools, eve__task_wait and eve__task_cancel,
+// to a turn whose caller gets bash, which can hand a long command to a
+// background task. It also adds them to every later turn of a session that
+// has started a task; no session here starts one, because that takes a
+// sandbox.
+const offeredWithBash = [
+  "bash",
+  "edit_file",
+  "eve__task_cancel",
+  "eve__task_wait",
+  "read_file",
+  "web_fetch",
+  "write_file",
+];
+
 let vercel: Awaited<ReturnType<typeof startIssuer>>;
 
 /** The scratch app's files, all of them adam's own but the model. */
@@ -140,15 +156,9 @@ async function offered(
   }
 }
 
-// eve's default tools that stay off for every caller on an open deployment:
-// two that eve fixes when the agent is built, and the sub-agent's task tools,
-// which eve adds only with the sub-agent.
-const offForEveryone = [
-  "agent",
-  "eve__task_cancel",
-  "eve__task_wait",
-  "web_search",
-];
+// eve's default tools that stay off for every caller on an open deployment,
+// because eve fixes them when the agent is built.
+const offForEveryone = ["agent", "web_search"];
 
 describe("tools per caller, on a deployment open to anonymous callers", () => {
   let open: ScratchApp;
@@ -168,12 +178,12 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
 
   // The AgentKit extension is not mounted in the scratch app, so the list
   // of an anonymous caller is empty rather than memory and search.
-  it("offers an anonymous caller none of eve's default tools", async () => {
+  it("offers an anonymous caller none of eve's default tools, nor bash's task tools", async () => {
     expect(await tools()).toEqual([]);
   }, 60_000);
 
-  it("offers a signed-in caller the shell, file and web-fetch tools", async () => {
-    expect(await tools("user_1")).toEqual(perCaller);
+  it("offers a signed-in caller the shell, file and web-fetch tools, with bash's task tools", async () => {
+    expect(await tools("user_1")).toEqual(offeredWithBash);
   }, 60_000);
 
   it.each(offForEveryone)(
@@ -186,13 +196,14 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
 
   // eve does not enforce session ownership, so a caller is judged turn by
   // turn: knowing a signed-in user's session id earns an anonymous caller
-  // nothing, and signing in mid-session is enough to get the tools.
+  // nothing, and signing in mid-session is enough to get the tools. That
+  // holds on a session that has not started a task, as none here does.
   it("decides again on every turn, as the caller of a session changes", async () => {
     const { session, delivery } = await caller(
       open.host,
       "user_1",
     ).sessions.create({ message: "hello" });
-    expect(await offered(open, delivery)).toEqual(perCaller);
+    expect(await offered(open, delivery)).toEqual(offeredWithBash);
 
     const anonymous = caller(open.host).sessions.attach(delivery.sessionId);
     expect(await offered(open, await anonymous.send("hello again"))).toEqual(
@@ -200,7 +211,7 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     );
 
     expect(await offered(open, await session.send("and again"))).toEqual(
-      perCaller,
+      offeredWithBash,
     );
   }, 90_000);
 
@@ -214,7 +225,7 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
       delivery.sessionId,
     );
     expect(await offered(open, await signedIn.send("hello again"))).toEqual(
-      perCaller,
+      offeredWithBash,
     );
   }, 90_000);
 

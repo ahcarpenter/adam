@@ -35,9 +35,9 @@ async function resolvedTools(setting: Setting): Promise<string[]> {
 }
 
 // Every tool eve adds to an agent that does not ask for it: the sandbox
-// shell and files, web fetch, web search and the sub-agent. The sub-agent's
-// task tools (eve__task_wait, eve__task_cancel) come and go with it, and
-// `eve info` does not list them.
+// shell and files, web fetch, web search and the sub-agent. eve's task tools
+// (eve__task_wait, eve__task_cancel) come with the shell or the sub-agent,
+// and `eve info` does not list them.
 const defaultTools = [
   "bash",
   "read_file",
