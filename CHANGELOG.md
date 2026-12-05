@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Open source community health files: `LICENSE` (MIT), `CONTRIBUTING.md`,
+- Open source community health files: `LICENSE` (Apache-2.0), `CONTRIBUTING.md`,
   `CODE_OF_CONDUCT.md`, `SECURITY.md`, `GOVERNANCE.md`, `SUPPORT.md`, and this changelog.
 - GitHub issue forms, pull request template, and `CODEOWNERS` under `.github/`.
 - `.editorconfig` and `.gitattributes`.
