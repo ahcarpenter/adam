@@ -32,8 +32,10 @@ const perCaller = ["bash", "edit_file", "read_file", "web_fetch", "write_file"];
 
 // What eve offers a caller who gets those five, sorted as the mock model
 // reports them. eve adds its task tools, eve__task_wait and eve__task_cancel,
-// to any agent that has bash, which can hand a long command to a background
-// task, so they come and go with bash.
+// to a turn whose caller gets bash, which can hand a long command to a
+// background task. It also adds them to every later turn of a session that
+// has started a task; no session here starts one, because that takes a
+// sandbox.
 const offeredWithBash = [
   "bash",
   "edit_file",

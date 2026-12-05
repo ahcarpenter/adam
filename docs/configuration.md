@@ -175,17 +175,19 @@ What signing in opens depends on both settings:
 
 - **`ALLOW_ANONYMOUS_ACCESS` off, `VERCEL_APP_CLIENT_ID` unset.** Nobody can sign in.
 - **`ALLOW_ANONYMOUS_ACCESS` off, `VERCEL_APP_CLIENT_ID` set.** A signed-in caller goes
-  from a `401` to the whole agent: every one of eve's default tools, which
-  [Anonymous access](#anonymous-access) lists; the document search tools, whose index
-  is shared by every caller; their own memory and chat history; and the model budget.
+  from a `401` to the whole agent: every one of eve's default tools, with the task
+  tools that come with them, which [Anonymous access](#anonymous-access) lists; the
+  document search tools, whose index is shared by every caller; their own memory and
+  chat history; and the model budget.
 - **`ALLOW_ANONYMOUS_ACCESS` on, `VERCEL_APP_CLIENT_ID` unset.** Nobody can sign in.
   Every caller is an anonymous visitor, with chat, memory and chat history kept per
   session, document search, and none of eve's default tools.
 - **`ALLOW_ANONYMOUS_ACCESS` on, `VERCEL_APP_CLIENT_ID` set.** A visitor who does not
   sign in is that same anonymous visitor: no shell, no file tools, no web fetch, no web
   search, no sub-agent. A signed-in caller gets the five gated tools, the sandbox shell,
-  sandbox files and web fetch that [Anonymous access](#anonymous-access) names, on top
-  of what a visitor has, with memory and chat history of their own that do not expire. Web search and the sub-agent
+  sandbox files and web fetch that [Anonymous access](#anonymous-access) names, and the
+  task tools that come with the shell, on top of what a visitor has, with memory and
+  chat history of their own that do not expire. Web search and the sub-agent
   stay off for every caller on such a deployment.
 
 So in both combinations where sign-in is on, whoever your app lets sign in can run
@@ -361,11 +363,16 @@ Before turning it on:
   [What a signed-in caller can use](#what-a-signed-in-caller-can-use). The rule is
   one function, `identifiedCaller` in `agent/lib/caller.ts`, and it judges the caller
   of the turn, not of the session: an anonymous follow-up on a signed-in user's
-  session gets no tools. `web_search` and the sub-agent do not come back for anyone,
-  because eve fixes those when the agent is built and cannot decide them per caller.
-  eve's task tools, `eve__task_wait` and `eve__task_cancel`, come with the shell:
-  `bash` hands a command still running after two minutes to a background task, which
-  they wait for or stop, so a caller gets them exactly when it gets `bash`.
+  session gets none of the five. `web_search` and the sub-agent do not come back for
+  anyone, because eve fixes those when the agent is built and cannot decide them per
+  caller. eve's task tools, `eve__task_wait` and `eve__task_cancel`, come with the
+  shell: `bash` hands a command still running after two minutes to a background task,
+  unless the call set a `timeout` of 120 seconds or less, which stops the command
+  instead, and the task tools wait for or stop that task. eve offers them on every turn
+  whose caller gets `bash`, and on every later turn of a session that has started a
+  task, whoever its caller is. So an anonymous follow-up on a session where a signed-in
+  user started a background command gets those two tools, though still no shell, files
+  or web fetch, and can wait for or stop that command.
   To give signed-in callers every default tool, run a
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a
@@ -440,8 +447,8 @@ npx eve remote connect --url https://your-deployment.vercel.app
 The setting decides two things: the last entry of the auth list, and which of eve's
 default tools the agent is built with. `vercelOidc()`, sign-in when it is configured,
 and `localDev()` still run ahead of that last entry, so the callers they recognize are
-identified as before. Those callers get the shell, file and web-fetch tools; no caller
-on such a deployment gets web search or the sub-agent.
+identified as before. Those callers get the shell, file and web-fetch tools, with the
+shell's task tools; no caller on such a deployment gets web search or the sub-agent.
 
 ## One-time setup (repo owner)
 
