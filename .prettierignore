@@ -6,6 +6,7 @@ node_modules
 pnpm-lock.yaml
 coverage
 # Agent skills are vendored as-is, not formatted by repo tooling
+.agents/skills
 .claude/skills
 # Agent scratch space. Git-ignored, but prettier has no `useIgnoreFile`
 # equivalent to biome.json's, so it has to be listed here or `format:check`
