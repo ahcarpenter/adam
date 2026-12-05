@@ -133,7 +133,7 @@ The repository commits tooling for the coding agents that work on it, at project
 so it applies in this repository only, not across your other projects. Skills live once in
 `.agents/skills/`, which Codex and other agents read; `.claude/skills` is a symlink to it,
 so Claude Code sees the same files. Git must check the link out as a symlink: on Windows,
-enable symlinks (`git config core.symlinks true`, with Developer Mode) before cloning.
+enable symlinks (Developer Mode) and clone with `git clone -c core.symlinks=true <url>`.
 
 | What        | Where                                                                       | From                                                                      |
 | ----------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
