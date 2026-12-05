@@ -72,8 +72,9 @@ See [docs/configuration.md](docs/configuration.md) for the environment variables
 
 Three gates, cheapest first. Each catches what the one before it cannot.
 
-1. **At commit: the pre-commit hook.** `pnpm install` installs it. It checks what you
-   staged, not your unstaged edits, and `git commit --no-verify` skips it.
+1. **At commit: the pre-commit hook.** `pnpm install` installs it. It checks the commit
+   as staged: it sets unstaged edits and untracked files aside while it runs, and puts
+   them back afterward. `git commit --no-verify` skips it.
    - Biome formats and lints staged TypeScript, JavaScript and JSON; Prettier formats
      staged Markdown, YAML and CSS.
    - Any staged TypeScript or JSON file also runs `tsc` and Knip, about a second.
@@ -121,7 +122,7 @@ Three gates, cheapest first. Each catches what the one before it cannot.
      deployment in Vercel bypasses the check in an emergency.
    - **Run it by hand** on any branch from the Actions tab: choose **CI**, then **Run
      workflow**. That suits a risky change whose pull request ran only some tests. A run
-     off main records nothing.
+     by hand records nothing.
 
 [One-time setup](docs/configuration.md#one-time-setup-repo-owner) lists the ruleset
 and the Deployment Check, which a fork sets up itself.
