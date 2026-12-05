@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-006](006-keep-agent-skills-in-a-shared-folder.md)
 
 ## Date
 
