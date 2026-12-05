@@ -66,8 +66,10 @@ real traffic:
   tools, decided again before every model call, and eve's two task tools that come with
   the shell; web search and the sub-agent are off for every caller on such a deployment.
   The task tools stay on for every later turn of a session where a background command
-  has started, so an anonymous caller who knows that session's id can wait for or stop
-  the command, without getting the shell; read
+  has started, so an anonymous caller who knows that session's id is offered them too,
+  without the shell. That caller cannot stop the earlier command: eve holds another
+  caller's message until the running turn ends, and a turn does not end while its
+  background commands run; read
   [Anonymous access](docs/configuration.md#anonymous-access).
   Deleting the five gated tool files in
   `agent/tools/` (`bash.ts`, `read_file.ts`, `write_file.ts`, `edit_file.ts` and `web_fetch.ts`) is what

@@ -27,8 +27,10 @@ export default defineAgent({
   // eve__task_wait and eve__task_cancel, come with bash, which can hand a
   // long command to a background task: eve offers them on a turn whose
   // caller gets bash, and on every later turn of a session that has started
-  // a task. An anonymous follow-up on such a session can therefore wait for
-  // or stop that task, though it still gets no shell.
+  // a task. An anonymous follow-up on such a session is offered them too,
+  // with no shell, but finds no task to wait for or stop: eve holds another
+  // caller's message until the running turn ends, and a turn does not end
+  // while its tasks work.
   // Those files read the same setting as this one, and eve refuses every
   // request if they disagree with the build: an agent built with one value
   // and started with the other answers 500 rather than serving tools the

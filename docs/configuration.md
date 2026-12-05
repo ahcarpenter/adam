@@ -371,12 +371,15 @@ Before turning it on:
   instead, and the task tools wait for or stop that task. eve offers them on every turn
   whose caller gets `bash`, and on every later turn of a session that has started a
   task, whoever its caller is. So an anonymous follow-up on a session where a signed-in
-  user started a background command gets those two tools, though still no shell, files
-  or web fetch, and can wait for or stop that command.
+  user started a background command is offered those two tools, though still no shell,
+  files or web fetch. It cannot stop that command: eve holds a message from another
+  caller until the running turn ends, and a turn does not end while its tasks work, so
+  the follow-up finds no task to wait for or stop.
   To give signed-in callers every default tool, run a
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a
-  built agent to pin all of this. The two `agentkit__` files beside them are not
+  built agent to pin all of this, on sessions that have not started a background task.
+  The two `agentkit__` files beside them are not
   gated tools: they are adam's memory tools, which replace the extension's recall and
   save, key each caller's memories, and let anonymous memories expire, so they stay
   whatever you do with the five.

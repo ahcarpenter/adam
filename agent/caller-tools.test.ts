@@ -196,7 +196,8 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
 
   // eve does not enforce session ownership, so a caller is judged turn by
   // turn: knowing a signed-in user's session id earns an anonymous caller
-  // nothing, and signing in mid-session is enough to get the tools.
+  // nothing, and signing in mid-session is enough to get the tools. That
+  // holds on a session that has not started a task, as none here does.
   it("decides again on every turn, as the caller of a session changes", async () => {
     const { session, delivery } = await caller(
       open.host,
