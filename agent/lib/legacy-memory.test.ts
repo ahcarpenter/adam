@@ -30,6 +30,7 @@ describe("legacyUserId", () => {
     ["a value that is not a principal scope", "not json"],
     ["a scope tuple", ["a", "b"]],
     ["an empty list", "[]"],
+    ["JSON that is not a list", "{}"],
   ])("is null for %s", (_, scope) => {
     expect(legacyUserId(scope)).toBeNull();
   });
@@ -166,6 +167,49 @@ describe("copyingLegacyFacts", () => {
       reason: "the memory slot offers no save_memory",
     });
     expect(await redis.get("adam:memory-copied:memscope1__user_6")).toBeNull();
+    error.mockRestore();
+  });
+
+  it("logs a failure that is not an Error by its text, and a slot with no tools as having no save_memory", async () => {
+    await new AgentMemory({ redis }).add({
+      text: "Keeps bees.",
+      userId: `${issuer}:user_7`.replaceAll(":", "_"),
+    });
+    await oldIndexExists();
+    const error = vi
+      .spyOn(winston, "error")
+      .mockImplementation(() => undefined as never);
+    const slot: MemoryProvider = {
+      recall: { "turn.started": async () => ({ messages: [] }) },
+    };
+
+    await copyingLegacyFacts(slot, redis).recall["turn.started"](
+      turn("user_7", "hello"),
+    );
+
+    expect(error).toHaveBeenLastCalledWith("copy of earlier memory failed", {
+      event: "memory_copy_failed",
+      sessionId: "session-user_7",
+      reason: "the memory slot offers no save_memory",
+    });
+
+    const unreachable = new Proxy(redis, {
+      get: (target, key) =>
+        key === "get"
+          ? async () => {
+              throw "connection lost";
+            }
+          : Reflect.get(target, key),
+    });
+    await copyingLegacyFacts(slot, unreachable).recall["turn.started"](
+      turn("user_8", "hello"),
+    );
+
+    expect(error).toHaveBeenLastCalledWith("copy of earlier memory failed", {
+      event: "memory_copy_failed",
+      sessionId: "session-user_8",
+      reason: "connection lost",
+    });
     error.mockRestore();
   });
 });
