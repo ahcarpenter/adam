@@ -10,4 +10,4 @@ specs/** linguist-documentation=true
 
 # Vendored agent skills are upstream code, not this project's: keep their
 # scripts out of the language bar too.
-.claude/skills/** linguist-vendored=true
+.agents/skills/** linguist-vendored=true

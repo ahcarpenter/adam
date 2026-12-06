@@ -129,14 +129,17 @@ and the Deployment Check, which a fork sets up itself.
 
 ### Agent tooling
 
-The repository commits tooling for the coding agents that work on it, at Claude Code's
-project scope, so it applies in this repository only, not across your other projects.
+The repository commits tooling for the coding agents that work on it, at project scope,
+so it applies in this repository only, not across your other projects. Skills live once in
+`.agents/skills/`, which Codex and other agents read; `.claude/skills` is a symlink to it,
+so Claude Code sees the same files. Git must check the link out as a symlink: on Windows,
+enable symlinks (Developer Mode) and clone with `git clone -c core.symlinks=true <url>`.
 
 | What        | Where                                                                       | From                                                                      |
 | ----------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| MCP servers | [`.mcp.json`](.mcp.json)                                                    | Vercel, Braintrust, PostHog                                               |
+| MCP servers | [`.mcp.json`](.mcp.json), [`.codex/config.toml`](.codex/config.toml)        | Vercel, Braintrust, PostHog                                               |
 | Plugin      | [`.claude/settings.json`](.claude/settings.json)                            | [`vercel/vercel-plugin`](https://github.com/vercel/vercel-plugin)         |
-| Skills      | [`.claude/skills/`](.claude/skills), [`skills-lock.json`](skills-lock.json) | [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills) |
+| Skills      | [`.agents/skills/`](.agents/skills), [`skills-lock.json`](skills-lock.json) | [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills) |
 
 None of it ships in the deployed agent: eve loads skills from `agent/skills/` only, and
 nothing here is placed there.
@@ -145,6 +148,11 @@ nothing here is placed there.
 
 `.mcp.json` registers the hosted MCP server of every provider that can sign in through
 the browser: `vercel`, `braintrust`, and `posthog`.
+
+Codex reads the same three servers from `.codex/config.toml`, which you keep in step with
+`.mcp.json` by hand. Codex loads a project's `.codex/config.toml` only after you trust the
+project, so until you do, `codex mcp list` omits these servers. Once trusted, sign in with
+`codex mcp login <name>`.
 
 - **Approval:** Claude Code asks you to approve each server the first time you start
   `claude` in a checkout. Approvals are stored on your machine, not in the repository,
@@ -239,9 +247,9 @@ injects Vercel context at session start because it detects an eve project.
 
 #### Vercel agent skills
 
-`.claude/skills/` vendors three skills from
+`.agents/skills/` vendors three skills from
 [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills). Claude Code
-loads them on demand, with nothing to install.
+(through the `.claude/skills` link) and Codex load them on demand, with nothing to install.
 
 | Skill                | Use it to                                                               |
 | -------------------- | ----------------------------------------------------------------------- |
@@ -256,10 +264,11 @@ loads them on demand, with nothing to install.
   Next.js, SvelteKit, Nuxt, and Astro as unsupported. On this headless eve agent its
   preflight stops and offers only a limited platform and scanner audit.
 - **Do not edit them:** they are copied from upstream as-is, which is why Biome and
-  Prettier skip `.claude/skills/`. [`skills-lock.json`](skills-lock.json) records each
+  Prettier skip `.agents/skills/`. [`skills-lock.json`](skills-lock.json) records each
   skill's source and content hash.
 - **Refresh them by name, for a named agent:** run the command below and commit the
-  result together with the lock file.
+  result together with the lock file. The installer writes through the `.claude/skills`
+  link into `.agents/skills/`, keeps the link, and leaves `agent/skills/` alone.
 
   ```sh
   npx skills add vercel-labs/agent-skills \

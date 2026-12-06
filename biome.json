@@ -13,6 +13,7 @@
       "**/*.mjs",
       "**/*.json",
       "!**/pnpm-lock.yaml",
+      "!!**/.agents/skills",
       "!!**/.claude/skills",
       "!!**/.eve",
       "!!**/.output",
