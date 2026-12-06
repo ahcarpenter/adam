@@ -29,7 +29,7 @@ and part of Astro, not eve. It offers only a limited platform and scanner audit 
 ### Keep all three skills
 
 - Rejected: two of them carry about 160 files that nothing uses, and one of them
-  cannot run on this framework.
+  offers only a limited audit on this framework.
 
 ### Remove the shared skills folder altogether
 
