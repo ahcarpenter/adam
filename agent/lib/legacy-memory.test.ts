@@ -136,6 +136,13 @@ describe("copyingLegacyFacts", () => {
   });
 
   it("leaves the caller's turn alone, and the copy to be tried again, when the copy fails", async () => {
+    // user_6 has an old fact and the old index exists, so the copy reaches
+    // the slot's save_memory and fails there.
+    await new AgentMemory({ redis }).add({
+      text: "Plays the cello.",
+      userId: `${issuer}:user_6`.replaceAll(":", "_"),
+    });
+    await oldIndexExists();
     const error = vi
       .spyOn(winston, "error")
       .mockImplementation(() => undefined as never);
@@ -143,7 +150,7 @@ describe("copyingLegacyFacts", () => {
       recall: {
         "turn.started": async () => ({ messages: [{ content: "recalled" }] }),
       },
-      // A slot with no save_memory makes the copy of user_1's old facts fail.
+      // A slot with no save_memory makes the copy of old facts fail.
       tools: async () => null,
     };
 
@@ -153,6 +160,11 @@ describe("copyingLegacyFacts", () => {
 
     expect(result).toEqual({ messages: [{ content: "recalled" }] });
     expect(error).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith("copy of earlier memory failed", {
+      event: "memory_copy_failed",
+      sessionId: "session-user_6",
+      reason: "the memory slot offers no save_memory",
+    });
     expect(await redis.get("adam:memory-copied:memscope1__user_6")).toBeNull();
     error.mockRestore();
   });

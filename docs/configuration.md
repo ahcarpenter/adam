@@ -534,8 +534,9 @@ await redis.del(`adam:memory-copied:${scope}`);
 
 It removes every record of that person in that deployment's namespace, across all their
 sessions. Records from before the move are separate; delete them with the command above,
-which removes them for everyone, or by their `agentkit:memory:<principal id>:` keys for one
-person. The recall cache expires on its own within an hour.
+which removes them for everyone, or for one person by their `agentkit:memory:<principal id>:*` and
+`agentkit:chat:<principal id>:*` keys, where each `:` inside the principal id is written `_` in
+the key. The recall cache expires on its own within an hour.
 
 ## Dependency pinning
 

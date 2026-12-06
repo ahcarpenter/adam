@@ -6,6 +6,7 @@ import type {
   MemoryTurnStartedContext,
 } from "eve/memory";
 import winston from "winston";
+import { neverThrow } from "./diagnostics";
 
 /** The most old facts one caller's first turn copies. */
 const copyLimit = 1000;
@@ -97,9 +98,16 @@ export function copyingLegacyFacts(
         // A recall that throws fails the caller's turn, so a copy that
         // fails is logged and tried again on the next turn, the marker
         // being unset; save_memory keys a fact by its text, so a retry
-        // saves the same records again.
+        // saves the same records again. The log call runs inside
+        // neverThrow because the logger can be failing too.
         await copyFacts(context).catch((error: unknown) => {
-          winston.error("copy of earlier memory failed", { error });
+          neverThrow("memory copy logging", () => {
+            winston.error("copy of earlier memory failed", {
+              event: "memory_copy_failed",
+              sessionId: context.session.id,
+              reason: error instanceof Error ? error.message : String(error),
+            });
+          });
         });
         return provider.recall["turn.started"](context);
       },
