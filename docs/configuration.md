@@ -481,8 +481,8 @@ The copy is `agent/lib/legacy-memory.ts`. On a signed-in caller's first turn it 
 caller's old facts from the `agentkit` index, saves each through the slot's own
 `save_memory`, and sets `adam:memory-copied:<scope key>` so it runs once. A later release
 removes it. The slot's own records are under `agentkit:memorySlot` with the index
-`agentkit_memorySlot`, which uses one of the database's search indexes: a free Upstash
-database allows one, so drop the old `agentkit` index below before you run into that.
+`agentkit_memorySlot`, which uses one of the database's search indexes. Plans cap how many a database
+has, and the old `agentkit` index below still counts against that cap until you drop it.
 
 To delete the old keys, once the callers who matter have had a turn since the move, run
 this from a clone with `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in
