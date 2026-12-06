@@ -30,7 +30,10 @@ describe("legacyUserId", () => {
     ["a value that is not a principal scope", "not json"],
     ["a scope tuple", ["a", "b"]],
     ["an empty list", "[]"],
-    ["JSON that is not a list", "{}"],
+    [
+      "a JSON string rather than a list",
+      JSON.stringify("https://issuer.example:user_1"),
+    ],
   ])("is null for %s", (_, scope) => {
     expect(legacyUserId(scope)).toBeNull();
   });
@@ -170,7 +173,7 @@ describe("copyingLegacyFacts", () => {
     error.mockRestore();
   });
 
-  it("logs a failure that is not an Error by its text, and a slot with no tools as having no save_memory", async () => {
+  it("logs a slot with no tools as having no save_memory", async () => {
     await new AgentMemory({ redis }).add({
       text: "Keeps bees.",
       userId: `${issuer}:user_7`.replaceAll(":", "_"),
@@ -193,6 +196,16 @@ describe("copyingLegacyFacts", () => {
       reason: "the memory slot offers no save_memory",
     });
 
+    error.mockRestore();
+  });
+
+  it("logs a failure that is not an Error by its text", async () => {
+    const error = vi
+      .spyOn(winston, "error")
+      .mockImplementation(() => undefined as never);
+    const slot: MemoryProvider = {
+      recall: { "turn.started": async () => ({ messages: [] }) },
+    };
     const unreachable = new Proxy(redis, {
       get: (target, key) =>
         key === "get"
