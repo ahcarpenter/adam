@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-008](008-vendor-only-the-writing-guidelines-skill.md)
 
 ## Date
 

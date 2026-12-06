@@ -247,22 +247,19 @@ injects Vercel context at session start because it detects an eve project.
 
 #### Vercel agent skills
 
-`.agents/skills/` vendors three skills from
+`.agents/skills/` vendors one skill from
 [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills). Claude Code
-(through the `.claude/skills` link) and Codex load them on demand, with nothing to install.
+(through the `.claude/skills` link) and Codex load it on demand, with nothing to install.
 
-| Skill                | Use it to                                                               |
-| -------------------- | ----------------------------------------------------------------------- |
-| `deploy-to-vercel`   | Deploy the project to Vercel                                            |
-| `vercel-optimize`    | Audit a deployed project's cost and performance from its Vercel metrics |
-| `writing-guidelines` | Review docs and prose against Vercel's writing handbook                 |
+| Skill                | Use it to                                               |
+| -------------------- | ------------------------------------------------------- |
+| `writing-guidelines` | Review docs and prose against Vercel's writing handbook |
 
-- **Why only three:** the rest of that repository targets React, React Native, or web
-  UI, which a headless agent has none of, or, in the case of `vercel-cli-with-tokens`,
-  has an agent read a token out of `.env` files.
-- **`vercel-optimize` is limited here:** the skill treats frameworks other than
-  Next.js, SvelteKit, Nuxt, and Astro as unsupported. On this headless eve agent its
-  preflight stops and offers only a limited platform and scanner audit.
+- **Why only `writing-guidelines`:** the Vercel MCP server and plugin already deploy,
+  and `vercel-optimize` stops on eve, which it treats as an unsupported framework. The
+  rest of that repository targets React, React Native, or web UI, which a headless
+  agent has none of, or, in the case of `vercel-cli-with-tokens`, has an agent read a
+  token out of `.env` files.
 - **Do not edit them:** they are copied from upstream as-is, which is why Biome and
   Prettier skip `.agents/skills/`. [`skills-lock.json`](skills-lock.json) records each
   skill's source and content hash.
@@ -272,7 +269,7 @@ injects Vercel context at session start because it detects an eve project.
 
   ```sh
   npx skills add vercel-labs/agent-skills \
-    --skill deploy-to-vercel vercel-optimize writing-guidelines \
+    --skill writing-guidelines \
     --agent claude-code --yes
   ```
 
@@ -282,8 +279,7 @@ injects Vercel context at session start because it detects an eve project.
   `npx skills update` does exactly that, because it takes no agent: do not use it here.
 
 - **Skills run with your agent's permissions:** read one before relying on it.
-  `deploy-to-vercel` can upload the project to Vercel, `vercel-optimize` runs its own
-  scripts, and `writing-guidelines` fetches its rules from GitHub each time it runs.
+  `writing-guidelines` fetches its rules from GitHub each time it runs.
 - The `skills` installer sends anonymous usage telemetry unless `DISABLE_TELEMETRY=1`
   or `DO_NOT_TRACK=1` is set.
 
@@ -324,7 +320,7 @@ Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
 
 ```
 feat(observability): emit failure logs and a throttling signal
-fix: correct using-agent-skills reference to plugin-scoped name
+fix: trim whitespace around the PostHog project token
 docs: record the observability design and alerts
 ```
 
