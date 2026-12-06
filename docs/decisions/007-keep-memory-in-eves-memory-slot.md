@@ -1,4 +1,4 @@
-# ADR-006: Keep memory in eve's memory slot with AgentKit redisMemory
+# ADR-007: Keep memory in eve's memory slot with AgentKit redisMemory
 
 ## Status
 

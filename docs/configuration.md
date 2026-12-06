@@ -408,7 +408,7 @@ Before turning it on:
   nothing a visitor says is stored in Upstash and nothing is recalled for them. Within
   a session the agent still sees the conversation, which is eve's own session history,
   not the memory slot. A visitor who [signs in](#sign-in) gets memory from session to
-  session. [ADR-006](decisions/006-keep-memory-in-eves-memory-slot.md) records why,
+  session. [ADR-007](decisions/007-keep-memory-in-eves-memory-slot.md) records why,
   replacing the 24-hour session memory of [ADR-002](decisions/002-opt-in-anonymous-access.md).
 - **The agent describes itself only to operators.** `GET /eve/v1/info`, which lists
   the agent's model, tools, and source file paths, answers only the project's own
@@ -466,7 +466,7 @@ shell's task tools; no caller on such a deployment gets web search or the sub-ag
 
 ## Memory before the slot
 
-Before memory moved into eve's memory slot ([ADR-006](decisions/006-keep-memory-in-eves-memory-slot.md)),
+Before memory moved into eve's memory slot ([ADR-007](decisions/007-keep-memory-in-eves-memory-slot.md)),
 adam kept a caller's saved facts and chat transcripts under other Redis keys. The move
 deletes none of them. These stay where they are:
 
@@ -507,7 +507,7 @@ await redis.exec(["SEARCH.DROP", "agentkit"]);
 
 ## Erasing one person's memory
 
-The agent cannot erase a stored entry ([ADR-006](decisions/006-keep-memory-in-eves-memory-slot.md)),
+The agent cannot erase a stored entry ([ADR-007](decisions/007-keep-memory-in-eves-memory-slot.md)),
 so an operator does it in Redis. The slot's keys use an eve digest of the caller's scope,
 which eve does not export, so start from a session the person used: take a session id
 from the traces or logs, find any record of it, and delete everything under that record's

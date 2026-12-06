@@ -9,7 +9,7 @@
   each, reached with `search_memory` and `read_session`. The slot is scoped by
   eve's `byPrincipal`, so a user who [signs in](configuration.md#sign-in) has
   their own, kept apart from every other principal's, and a visitor who has not
-  signed in has none ([ADR-006](decisions/006-keep-memory-in-eves-memory-slot.md)).
+  signed in has none ([ADR-007](decisions/007-keep-memory-in-eves-memory-slot.md)).
   There is no `forget_memory` tool: the library leaves it out when replies are
   stored, because a reply about a deletion would keep a copy of what was deleted.
   Each deployment environment and preview branch keeps separate memory, through
