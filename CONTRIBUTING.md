@@ -256,7 +256,8 @@ injects Vercel context at session start because it detects an eve project.
 | `writing-guidelines` | Review docs and prose against Vercel's writing handbook |
 
 - **Why only `writing-guidelines`:** the Vercel MCP server and plugin already deploy,
-  and `vercel-optimize` stops on eve, which it treats as an unsupported framework. The
+  and `vercel-optimize` stops by default on eve, an unsupported framework for it, and offers
+  only a limited platform and scanner audit. The
   rest of that repository targets React, React Native, or web UI, which a headless
   agent has none of, or, in the case of `vercel-cli-with-tokens`, has an agent read a
   token out of `.env` files.

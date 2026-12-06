@@ -13,8 +13,8 @@ Accepted
 [ADR-006](006-keep-agent-skills-in-a-shared-folder.md) kept three of Vercel's agent
 skills in `.agents/skills/`. Only `writing-guidelines` has ever run. `deploy-to-vercel`
 duplicates what the Vercel MCP server and plugin already do, and `vercel-optimize`
-stops at its own preflight because it supports only Next.js, SvelteKit, Nuxt and part of
-Astro, not eve.
+stops at its own preflight by default because it supports only Next.js, SvelteKit, Nuxt
+and part of Astro, not eve. It offers only a limited platform and scanner audit there.
 
 ## Decision
 
