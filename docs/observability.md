@@ -40,8 +40,8 @@ destination plus `otel.ts` for the settings they share;
 `agent/lib/logger.ts`, `agent/lib/metrics.ts` and `agent/lib/error-tracking.ts`
 bootstrap the other three once per process. `ensureTelemetry()` in
 `agent/lib/telemetry.ts` runs all three, and every file eve loads from
-`agent/channels/`, `agent/hooks/`, `agent/instrumentation/`, `agent/tools/`
-and `agent/extensions/` calls it at import, because eve decides which of them
+`agent/channels/`, `agent/hooks/`, `agent/instrumentation/`, `agent/memory/`
+and `agent/tools/` calls it at import, because eve decides which of them
 a process loads first. `agent/telemetry-entry-points.test.ts` fails for a file
 that does not, so a new file there starts with that call, and a new pipeline
 is added to `ensureTelemetry()` alone.

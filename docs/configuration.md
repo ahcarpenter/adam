@@ -505,6 +505,38 @@ await redis.exec(["SEARCH.DROP", "agentkit"]);
 '
 ```
 
+## Erasing one person's memory
+
+The agent cannot erase a stored entry ([ADR-006](decisions/006-keep-memory-in-eves-memory-slot.md)),
+so an operator does it in Redis. The slot's keys use an eve digest of the caller's scope,
+which eve does not export, so start from a session the person used: take a session id
+from the traces or logs, find any record of it, and delete everything under that record's
+scope. Run it from a clone with the Upstash variables in `.env.local`, with `SESSION`
+set to the id:
+
+```sh
+SESSION=wrun_example node --env-file=.env.local --input-type=module -e '
+import { Redis } from "@upstash/redis";
+const redis = Redis.fromEnv();
+const index = redis.search.index({ name: "agentkit_memorySlot" });
+const [hit] = await index.query({ filter: { sessionId: { $eq: process.env.SESSION } }, limit: 1 });
+if (!hit) throw new Error("no record for that session");
+const scope = hit.key.split(":")[2];
+let cursor = "0";
+do {
+  const [next, keys] = await redis.scan(cursor, { match: `agentkit:memorySlot:${scope}:*`, count: 500 });
+  cursor = String(next);
+  if (keys.length > 0) await redis.del(...keys);
+} while (cursor !== "0");
+await redis.del(`adam:memory-copied:${scope}`);
+'
+```
+
+It removes every record of that person in that deployment's namespace, across all their
+sessions. Records from before the move are separate; delete them with the command above,
+which removes them for everyone, or by their `agentkit:memory:<principal id>:` keys for one
+person. The recall cache expires on its own within an hour.
+
 ## Dependency pinning
 
 `@upstash/agentkit-eve` and `@upstash/agentkit-sdk` are exact pins, because AgentKit's

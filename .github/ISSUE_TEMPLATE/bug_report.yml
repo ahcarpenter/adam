@@ -22,7 +22,7 @@ body:
       options:
         - Agent / model wiring (agent/agent.ts)
         - Channels and auth (agent/channels)
-        - Upstash AgentKit extension (agent/extensions)
+        - Upstash AgentKit memory and search (agent/memory, agent/tools)
         - Observability — logs, metrics, traces (agent/lib, agent/hooks)
         - Environment validation (agent/lib/env.ts)
         - Evals

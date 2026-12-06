@@ -15,7 +15,7 @@ import { startIssuer } from "#lib/vercel-sign-in.fixtures";
 
 // Memory is an eve memory slot, so what a caller is offered and what a turn
 // recalls are decided inside eve, per caller, before every model call. No
-// unit test sees that, so this saves, recalls and forgets through eve
+// unit test sees that, so this saves and recalls through eve
 // itself, built and started as a deployment is: a real server, real HTTP
 // requests, and adam's own agent/agent.ts, memory slot and search tools.
 // Three things are stood in for. The model is eve's mockModel, which makes
@@ -247,6 +247,8 @@ describe("memory, in a built and started agent", () => {
         text: old,
         userId: `${vercel.issuer}:user_4`.replaceAll(":", "_"),
       });
+      // The old code's first read created the old index.
+      await memory.list({ userId: "none", limit: 1 });
     });
 
     it("are copied on the caller's first turn, once", async () => {

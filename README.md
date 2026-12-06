@@ -124,7 +124,7 @@ npx eve remote connect --url https://adam-umber.vercel.app
 - **Conversations are recorded.** Your messages and the model's replies are sent in
   full to Braintrust and PostHog, so do not type anything private.
 - **Without signing in, you can chat, and nothing else.** The agent remembers what you
-  tell it within a session, keeps nothing of yours after it, and can search the deployment's shared document index. It
+  tell it within a session, remembers nothing of yours in a later session, and can search the deployment's shared document index. It
   has no shell, file, or web tools for a visitor who does not sign in, and each address
   is [rate limited](docs/configuration.md#anonymous-access).
 - **A caller who signs in with Vercel gets more.** They get the sandbox shell, the file

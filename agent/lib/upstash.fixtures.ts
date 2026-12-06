@@ -152,6 +152,22 @@ export function createUpstash() {
         if (!prefixes) return null;
         return matches(prefixes, JSON.parse(String(rest[0])) as Filter).length;
       }
+      case "SEARCH.DESCRIBE": {
+        const prefixes = indexes.get(key);
+        if (!prefixes) return null;
+        return [
+          "name",
+          key,
+          "type",
+          "JSON",
+          "prefixes",
+          prefixes,
+          "language",
+          "english",
+          "schema",
+          [],
+        ];
+      }
       // The fake index is current as soon as a document is written.
       case "SEARCH.WAITINDEXING":
         return "OK";
@@ -203,6 +219,8 @@ export function createUpstash() {
   return {
     /** Every document written, by key. */
     documents,
+    /** The name of every search index created. */
+    indexNames: () => [...indexes.keys()],
     /** Every search answered, oldest first. */
     searches,
 

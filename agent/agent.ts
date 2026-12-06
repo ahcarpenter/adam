@@ -35,10 +35,10 @@ export default defineAgent({
   // request if they disagree with the build: an agent built with one value
   // and started with the other answers 500 rather than serving tools the
   // build did not intend.
-  // What stays for an anonymous caller is not a default tool: chat, the
-  // AgentKit memory and chat-history tools, and its document search (search,
-  // search_aggregate, search_count), whose index is shared by every caller
-  // and so readable by anyone. Read "Anonymous access" in
-  // docs/configuration.md.
+  // What stays for an anonymous caller is not a default tool: chat and
+  // document search (search, search_aggregate, search_count), whose index is
+  // shared by every caller and so readable by anyone. A visitor has no
+  // memory: the memory slot's byPrincipal scope is off for them. Read
+  // "Anonymous access" in docs/configuration.md.
   defaultTools: !env.ALLOW_ANONYMOUS_ACCESS,
 });

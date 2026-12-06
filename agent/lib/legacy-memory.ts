@@ -5,9 +5,17 @@ import type {
   MemoryToolsContext,
   MemoryTurnStartedContext,
 } from "eve/memory";
+import winston from "winston";
 
 /** The most old facts one caller's first turn copies. */
 const copyLimit = 1000;
+
+/**
+ * How many old facts are saved at once. Each save waits for the slot's index
+ * to catch up, which takes seconds on a live database, so saving them one
+ * after another would hold the caller's first reply for that long per fact.
+ */
+const saveBatchSize = 10;
 
 /**
  * The id adam's memory used before the memory slot for the caller whose
@@ -39,8 +47,8 @@ export function legacyUserId(scope: string | readonly string[]): string | null {
  * extension's save_memory wrote them. They are copied, not moved: the old
  * keys stay until someone deletes them (docs/configuration.md). A marker
  * key per scope makes the copy run once; save_memory keys a fact by its
- * text, so a turn that races another saves the same records again rather
- * than duplicates. Remove this wrapper in a later release, once callers who
+ * text, so a turn that races another, or a retry after a failure, saves the
+ * same records again rather than duplicates. Remove this wrapper in a later release, once callers who
  * would return have had their first turn.
  */
 export function copyingLegacyFacts(
@@ -54,7 +62,12 @@ export function copyingLegacyFacts(
     if (await redis.get(marker)) return;
 
     const userId = legacyUserId(context.memory.scope.value);
-    if (userId !== null) {
+    // Reading through AgentMemory would create the old index when it is
+    // missing, as on a database that never had one or after it was dropped
+    // (docs/configuration.md); describe() reads without creating.
+    const hasOldFacts =
+      userId !== null && (await legacy.searchIndex.index.describe()) !== null;
+    if (hasOldFacts) {
       const facts = await legacy.list({ userId, limit: copyLimit });
       // The save tool reads only the slot's scope and the session, which a
       // recall context carries too.
@@ -63,10 +76,14 @@ export function copyingLegacyFacts(
       );
       const save = tools?.save_memory;
       if (!save) throw new Error("the memory slot offers no save_memory");
-      for (const { text } of facts) {
-        await save.execute(
-          { text },
-          context as unknown as Parameters<typeof save.execute>[1],
+      const toolContext = context as unknown as Parameters<
+        typeof save.execute
+      >[1];
+      for (let from = 0; from < facts.length; from += saveBatchSize) {
+        await Promise.all(
+          facts
+            .slice(from, from + saveBatchSize)
+            .map(({ text }) => save.execute({ text }, toolContext)),
         );
       }
     }
@@ -77,7 +94,13 @@ export function copyingLegacyFacts(
     ...provider,
     recall: {
       async "turn.started"(context) {
-        await copyFacts(context);
+        // A recall that throws fails the caller's turn, so a copy that
+        // fails is logged and tried again on the next turn, the marker
+        // being unset; save_memory keys a fact by its text, so a retry
+        // saves the same records again.
+        await copyFacts(context).catch((error: unknown) => {
+          winston.error("copy of earlier memory failed", { error });
+        });
         return provider.recall["turn.started"](context);
       },
     },

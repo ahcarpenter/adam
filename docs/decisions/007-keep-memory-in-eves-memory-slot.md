@@ -67,7 +67,8 @@ Memory and chat history move into one eve memory slot, `agent/memory/agentkit.ts
 
 - Signed-in callers' data lives under `agentkit:memorySlot` and its own index, separate
   per deployment environment and preview branch through eve's default namespace.
-- A caller who asks to be forgotten cannot get an entry removed. Operators delete records
-  in Redis.
+- A caller who asks to be forgotten cannot get an entry removed through the agent. An
+  operator removes one person's records in Redis, as
+  [Erasing one person's memory](../configuration.md#erasing-one-persons-memory) describes.
 - The slot uses one of the database's search indexes besides `documents`.
 - `agent/lib/legacy-memory.ts` is removed in a later release.
