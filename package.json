@@ -41,7 +41,6 @@
     "@opentelemetry/winston-transport": "^0.34.0",
     "@posthog/ai": "^8.7.1",
     "@upstash/agentkit-eve": "0.20.0",
-    "@upstash/agentkit-eve-extension": "0.20.0",
     "@upstash/agentkit-sdk": "0.20.0",
     "@upstash/redis": "^1.41.0",
     "@vercel/functions": "^3.11.4",

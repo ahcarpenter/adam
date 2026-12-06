@@ -75,8 +75,9 @@ function scoreOf(document: Document, filter: Filter): number | null {
  * written to it and answers searches by evaluating their filters, so a
  * search finds a document only when its user and its words match.
  *
- * It models only what adam's memory and chat history send: JSON documents,
- * sets, expiries (accepted and not enforced) and the search commands. Any
+ * It models only what adam's memory slot and the document search send: JSON
+ * documents, strings, sets, expiries (accepted and not enforced) and the
+ * search commands. Any
  * other command, and any filter operator it does not know, fails the
  * request rather than answering something plausible. Two things differ from
  * Upstash, neither of which changes what a search finds: a document is
@@ -87,9 +88,21 @@ function scoreOf(document: Document, filter: Filter): number | null {
 export function createUpstash() {
   const documents = new Map<string, Document>();
   const sets = new Map<string, Set<string>>();
+  const strings = new Map<string, string>();
   /** Each index's key prefixes, from the command that created it. */
   const indexes = new Map<string, string[]>();
   const searches: Search[] = [];
+
+  /** The documents an index covers that a filter matches, best first. */
+  function matches(prefixes: string[], filter: Filter) {
+    return [...documents]
+      .filter(([key]) => prefixes.some((prefix) => key.startsWith(prefix)))
+      .flatMap(([key, document]) => {
+        const score = scoreOf(document, filter);
+        return score === null ? [] : [{ key, document, score }];
+      })
+      .sort((a, b) => b.score - a.score);
+  }
 
   function search(index: string, filter: Filter, options: string[]) {
     const prefixes = indexes.get(index);
@@ -98,13 +111,7 @@ export function createUpstash() {
     const at = options.indexOf("LIMIT");
     const limit = at === -1 ? 10 : Number(options[at + 1]);
     searches.push({ index, filter, limit });
-    return [...documents]
-      .filter(([key]) => prefixes.some((prefix) => key.startsWith(prefix)))
-      .flatMap(([key, document]) => {
-        const score = scoreOf(document, filter);
-        return score === null ? [] : [{ key, document, score }];
-      })
-      .sort((a, b) => b.score - a.score)
+    return matches(prefixes, filter)
       .slice(0, limit)
       .map(({ key, document, score }) => [
         key,
@@ -134,6 +141,36 @@ export function createUpstash() {
       }
       case "SMEMBERS":
         return [...(sets.get(key) ?? [])];
+      case "GET":
+        return strings.get(key) ?? null;
+      case "SET":
+        // An EX expiry is accepted and not enforced, like EXPIRE.
+        strings.set(key, String(rest[0]));
+        return "OK";
+      case "SEARCH.COUNT": {
+        const prefixes = indexes.get(key);
+        if (!prefixes) return null;
+        return matches(prefixes, JSON.parse(String(rest[0])) as Filter).length;
+      }
+      case "SEARCH.DESCRIBE": {
+        const prefixes = indexes.get(key);
+        if (!prefixes) return null;
+        return [
+          "name",
+          key,
+          "type",
+          "JSON",
+          "prefixes",
+          prefixes,
+          "language",
+          "english",
+          "schema",
+          [],
+        ];
+      }
+      // The fake index is current as soon as a document is written.
+      case "SEARCH.WAITINDEXING":
+        return "OK";
       case "EXPIRE":
         return documents.has(key) || sets.has(key) ? 1 : 0;
       case "SEARCH.CREATE": {
@@ -182,6 +219,8 @@ export function createUpstash() {
   return {
     /** Every document written, by key. */
     documents,
+    /** The name of every search index created. */
+    indexNames: () => [...indexes.keys()],
     /** Every search answered, oldest first. */
     searches,
 

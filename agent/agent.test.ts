@@ -73,24 +73,22 @@ describe("agent tool set", () => {
       expect(tools.get("true")).not.toContain(tool);
     });
 
-    // Only eve's defaults go. Everything the AgentKit extension contributes
-    // stays on purpose: memory, chat history, and document search (search,
-    // search_aggregate, search_count), which a retrieval demo needs. The
-    // history and search tools are resolved before each model call, so
-    // `eve info` lists the memory tools only; removing a default must not
-    // take any of the rest.
+    // Only eve's defaults go. Document search (search, search_aggregate,
+    // search_count) stays for every caller on purpose: a retrieval demo
+    // needs it, and its index is shared. Memory is not in this list: the
+    // memory slot's tools are resolved per caller before each model call
+    // (agent/memory-tools.test.ts).
     it("keeps every tool that is not an eve default, document search included on purpose", () => {
       const open = tools.get("true");
 
       expect(open).toEqual(
         tools.get(undefined)?.filter((tool) => !defaultTools.includes(tool)),
       );
-      expect(open).toEqual(
-        expect.arrayContaining([
-          "agentkit__recall_memory",
-          "agentkit__save_memory",
-        ]),
-      );
+      expect(open).toEqual([
+        "agentkit__search",
+        "agentkit__search_aggregate",
+        "agentkit__search_count",
+      ]);
     });
   });
 });

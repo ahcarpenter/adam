@@ -176,8 +176,8 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     return offered(open, delivery);
   };
 
-  // The AgentKit extension is not mounted in the scratch app, so the list
-  // of an anonymous caller is empty rather than memory and search.
+  // The memory slot and document search are not in the scratch app, so the
+  // list of an anonymous caller is empty rather than search.
   it("offers an anonymous caller none of eve's default tools, nor bash's task tools", async () => {
     expect(await tools()).toEqual([]);
   }, 60_000);

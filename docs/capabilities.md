@@ -1,24 +1,25 @@
 # Upstash capabilities
 
-- `agent/extensions/agentkit.ts` — single wiring point for long-term
-  **memory** (`agentkit__recall_memory`/`agentkit__save_memory`), **RAG** over
-  a Redis Search index (`documents` placeholder — replace the schema with
-  your domain documents; the index is created reactively on first use), and
-  durable **chat history**. See the
-  [extension configuration reference](https://upstash.com/docs/redis/sdks/agentkit/eve#extension-configuration-reference).
-  Memory and chat history are keyed by the caller's principal id, so a user who
-  [signs in](configuration.md#sign-in) has their own. The exception is
-  anonymous callers, who all share one principal id and are keyed by session id
-  instead (`agent/lib/agentkit-user.ts`), and that anonymous data expires 24
-  hours after the session's last turn (`agent/hooks/anonymous-expiry.ts`).
-  Both memory tools are adam's own (`agent/tools/agentkit__recall_memory.ts`,
-  `agent/tools/agentkit__save_memory.ts`), with the extension's names and input
-  schemas: in a built agent the extension's own memory tools read a copy of its
-  config that the mount never binds, so they would ignore both the key above and
-  the recall settings. The memory store and those settings are in
-  `agent/lib/agentkit-memory.ts`. A recall with a query returns the top 5 by
-  keyword score; one with no query lists up to 100 memories, newest first, and
-  says when there are more.
+- `agent/memory/agentkit.ts` - long-term **memory** and **chat history**, in one
+  [eve memory slot](https://eve.dev/docs/memory) named `agentkit` that runs
+  `redisMemory` from `@upstash/agentkit-eve`. The model sees its tools as
+  `agentkit__save_memory`, `agentkit__search_memory` and `agentkit__read_session`.
+  Before every turn the slot recalls the caller's top 5 saved facts, by keyword
+  and by meaning. It stores every caller message and every reply as one record
+  each, reached with `search_memory` and `read_session`. The slot is scoped by
+  eve's `byPrincipal`, so a user who [signs in](configuration.md#sign-in) has
+  their own, kept apart from every other principal's, and a visitor who has not
+  signed in has none ([ADR-007](decisions/007-keep-memory-in-eves-memory-slot.md)).
+  There is no `forget_memory` tool: the library leaves it out when replies are
+  stored, because a reply about a deletion would keep a copy of what was deleted.
+  Each deployment environment and preview branch keeps separate memory, through
+  eve's default namespace. Facts saved before the move are copied into the slot on
+  each signed-in caller's first turn (`agent/lib/legacy-memory.ts`); see
+  [Memory before the slot](configuration.md#memory-before-the-slot).
+- `agent/tools/agentkit__search*.ts` - **RAG** over a Redis Search index
+  (`documents` placeholder - replace the schema in `agent/lib/document-search.ts`
+  with your domain documents; the index is created reactively on first use):
+  `search`, `search_aggregate` and `search_count`, offered to every caller.
 - `agent/channels/eve.ts` — sliding-window rate limit per address (the limit is in
   [Anonymous access](configuration.md#anonymous-access), 403 over it) via
   `createRateLimitAuth` from `@upstash/agentkit-eve`, ahead of the real

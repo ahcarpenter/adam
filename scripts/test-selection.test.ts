@@ -92,22 +92,21 @@ describe("coveredSources", () => {
       coveredSources(
         [
           "agent/caller-tools.test.ts",
-          "agent/extensions/agentkit.test.ts",
-          "agent/extensions/agentkit.ts",
-          "agent/lib/agentkit-memory.test.ts",
-          "agent/lib/agentkit-memory.ts",
+          "agent/lib/legacy-memory.test.ts",
+          "agent/lib/legacy-memory.ts",
+          "agent/memory/agentkit.ts",
           "agent/lib/scratch-app.fixtures.ts",
           "agent/lib/upstash.fixtures.ts",
           "agent/memory-tools.test.ts",
-          "agent/tools/agentkit__recall_memory.ts",
-          "agent/tools/agentkit__save_memory.ts",
+          "agent/tools/agentkit__search.ts",
+          "agent/tools/agentkit__search_count.ts",
           "docs/capabilities.md",
           "docs/configuration.md",
           "specs/enterprise-boilerplate.md",
         ],
         { include, exclude },
       ),
-    ).toEqual(["agent/lib/agentkit-memory.ts"]);
+    ).toEqual(["agent/lib/legacy-memory.ts"]);
   });
 });
 

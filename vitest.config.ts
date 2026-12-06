@@ -16,7 +16,7 @@ export default defineConfig({
         "agent/agent.ts",
         "agent/instrumentation/**",
         "agent/channels/**",
-        "agent/extensions/**",
+        "agent/memory/**",
         "agent/hooks/**",
         // Compiled and run by eve: agent/caller-tools.test.ts drives them
         // through a real eve server, in a process coverage cannot see.

@@ -73,13 +73,10 @@ real traffic:
   [Anonymous access](docs/configuration.md#anonymous-access).
   Deleting the five gated tool files in
   `agent/tools/` (`bash.ts`, `read_file.ts`, `write_file.ts`, `edit_file.ts` and `web_fetch.ts`) is what
-  withholds those tools from signed-in callers there. Keep the two `agentkit__` files in
-  that folder: they are adam's memory tools, which key each caller's memories, and
-  `agentkit__save_memory.ts` records each anonymous memory where the 24-hour expiry
-  finds it. Without them the extension's own memory tools take over, which in a built
-  agent ignore adam's keying, and anonymous memories never expire. A
-  visitor gets chat with memory and chat history kept per session and expired 24
-  hours after the session's last turn, and the document search tools (`search`,
+  withholds those tools from signed-in callers there. Keep the `agentkit__` files in
+  that folder: they are the document search tools. A
+  visitor gets chat with no memory, which eve's `byPrincipal` scope turns off for
+  them, and the document search tools (`search`,
   `search_aggregate`, `search_count`). The search index is shared, not per visitor,
   so every document in it is readable by anyone: put only public material in it. A
   visitor can spend the model budget limited only by the per-address

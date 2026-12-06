@@ -15,14 +15,15 @@ of their own. Routine dependency updates and wording fixes do not get one.
 
 ## Records
 
-| Record                                                 | Decision                                                         | Status                |
-| ------------------------------------------------------ | ---------------------------------------------------------------- | --------------------- |
-| [ADR-001](001-route-the-model-through-ai-gateway.md)   | Route the model through Vercel AI Gateway                        | Accepted              |
-| [ADR-002](002-opt-in-anonymous-access.md)              | Open access to anonymous callers only as an opt-in setting       | Accepted              |
-| [ADR-003](003-sign-in-with-vercel.md)                  | Use Sign in with Vercel as the sign-in provider                  | Accepted              |
-| [ADR-004](004-commit-agent-tooling-without-secrets.md) | Commit agent tooling that needs no secret, and nothing that does | Superseded by ADR-006 |
-| [ADR-005](005-keep-env-validation-without-varlock.md)  | Keep adam's own environment validation rather than adopt Varlock | Accepted              |
-| [ADR-006](006-keep-agent-skills-in-a-shared-folder.md) | Keep agent skills in one shared folder that each agent reads     | Accepted              |
+| Record                                                 | Decision                                                         | Status                                        |
+| ------------------------------------------------------ | ---------------------------------------------------------------- | --------------------------------------------- |
+| [ADR-001](001-route-the-model-through-ai-gateway.md)   | Route the model through Vercel AI Gateway                        | Accepted                                      |
+| [ADR-002](002-opt-in-anonymous-access.md)              | Open access to anonymous callers only as an opt-in setting       | Accepted, memory bullet superseded by ADR-007 |
+| [ADR-003](003-sign-in-with-vercel.md)                  | Use Sign in with Vercel as the sign-in provider                  | Accepted                                      |
+| [ADR-004](004-commit-agent-tooling-without-secrets.md) | Commit agent tooling that needs no secret, and nothing that does | Superseded by ADR-006                         |
+| [ADR-005](005-keep-env-validation-without-varlock.md)  | Keep adam's own environment validation rather than adopt Varlock | Accepted                                      |
+| [ADR-006](006-keep-agent-skills-in-a-shared-folder.md) | Keep agent skills in one shared folder that each agent reads     | Accepted                                      |
+| [ADR-007](007-keep-memory-in-eves-memory-slot.md)      | Keep memory in eve's memory slot with AgentKit redisMemory       | Accepted                                      |
 
 ## Writing one
 

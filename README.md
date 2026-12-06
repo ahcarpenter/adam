@@ -124,7 +124,7 @@ npx eve remote connect --url https://adam-umber.vercel.app
 - **Conversations are recorded.** Your messages and the model's replies are sent in
   full to Braintrust and PostHog, so do not type anything private.
 - **Without signing in, you can chat, and nothing else.** The agent remembers what you
-  tell it within a session and can search the deployment's shared document index. It
+  tell it within a session, remembers nothing of yours in a later session, and can search the deployment's shared document index. It
   has no shell, file, or web tools for a visitor who does not sign in, and each address
   is [rate limited](docs/configuration.md#anonymous-access).
 - **A caller who signs in with Vercel gets more.** They get the sandbox shell, the file
@@ -153,8 +153,8 @@ npx eve remote connect --url https://adam-umber.vercel.app
   minutes; and the whole Vitest suite at 95% project and patch coverage through Codecov
   after every push to main, recorded per commit. See
   [How CI checks a change](CONTRIBUTING.md#how-ci-checks-a-change).
-- **Dependency automation** - Renovate, with the eve/AgentKit contract pairing already
-  encoded so a bump cannot silently break `eve build`.
+- **Dependency automation** - Renovate, with the OpenTelemetry packages held on the
+  SDK 2 line that eve 1.5 bundles.
 - **Evals** - deterministic eval suites under `evals/`, reporting to their own
   Braintrust project.
 

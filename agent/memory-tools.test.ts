@@ -1,10 +1,11 @@
+import { AgentMemory } from "@upstash/agentkit-sdk";
+import { Redis } from "@upstash/redis";
 import { Client } from "eve/client";
 import type { Delivery } from "eve/sessions";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { validEnv } from "#lib/env.fixtures";
 import {
   adamFile,
-  adamSource,
   deployScratchApp,
   removeScratchApps,
   type ScratchApp,
@@ -12,15 +13,14 @@ import {
 import { createUpstash } from "#lib/upstash.fixtures";
 import { startIssuer } from "#lib/vercel-sign-in.fixtures";
 
-// In a built agent, adam's memory tools and the AgentKit extension mount
-// beside them do not share one copy of the extension: the package's ./tools
-// export, which the tool files import, is built as a second copy, and eve
-// binds the mount's config to the first only. No unit test can reproduce
-// that build, so this saves and recalls through eve itself, built and
-// started as a deployment is: a real server, real HTTP requests, and adam's
-// own agent/agent.ts, mount, memory tools and anonymous-expiry hook. Three things are stood in for. The model is eve's mockModel, which
-// makes the tool call each message names and replies with its output, so no
-// model is called. Upstash is a local server that keeps and searches what is
+// Memory is an eve memory slot, so what a caller is offered and what a turn
+// recalls are decided inside eve, per caller, before every model call. No
+// unit test sees that, so this saves and recalls through eve
+// itself, built and started as a deployment is: a real server, real HTTP
+// requests, and adam's own agent/agent.ts, memory slot and search tools.
+// Three things are stood in for. The model is eve's mockModel, which makes
+// the tool call each message names and replies with its output, so no model
+// is called. Upstash is a local server that keeps and searches what is
 // written to it (agent/lib/upstash.fixtures.ts). And Vercel, as the issuer
 // of sign-in tokens, is a local server too.
 
@@ -28,44 +28,51 @@ const clientId = "cl_adam_test";
 
 let vercel: Awaited<ReturnType<typeof startIssuer>>;
 let upstash: ReturnType<typeof createUpstash>;
-let closeUpstash: () => Promise<void>;
+let database: Awaited<ReturnType<ReturnType<typeof createUpstash>["listen"]>>;
 let app: ScratchApp;
 
 /** The scratch app's files, all of them adam's own but the model and auth. */
-async function scratchFiles(): Promise<Record<string, string>> {
+function scratchFiles(): Record<string, string> {
   const reexport = (path: string) =>
     `export { default } from ${adamFile(path)};\n`;
   return {
     "agent/instructions.md": "A test agent.\n",
     // adam's agent definition with only the model replaced. Each message is
-    // one tool call, as JSON; the model makes it, then replies with what the
-    // tool returned, as JSON.
+    // a JSON request: a tool call, which the model makes and then replies
+    // with what the tool returned; a question whether the turn's context
+    // holds some text; or the names of the tools eve offered.
     "agent/agent.ts": `import { defineAgent } from "eve";
 import { mockModel } from "eve/evals";
 import adam from ${adamFile("agent/agent.ts")};
 
 export default defineAgent({
   ...adam,
-  model: mockModel(({ messages, lastUserMessage, toolResults }) =>
-    messages.at(-1)?.role === "tool"
-      ? JSON.stringify(toolResults.at(-1)?.output)
-      : { toolCalls: [JSON.parse(lastUserMessage ?? "")] },
-  ),
+  model: mockModel(({ messages, lastUserMessage, toolResults, tools }) => {
+    if (messages.at(-1)?.role === "tool") {
+      return JSON.stringify(toolResults.at(-1)?.output);
+    }
+    const request = JSON.parse(lastUserMessage ?? "");
+    if (request.offered) {
+      return JSON.stringify(tools.map((tool) => tool.name).sort());
+    }
+    if (request.recalls !== undefined) {
+      const context = JSON.stringify(messages.slice(0, -1));
+      return JSON.stringify(context.includes(request.recalls));
+    }
+    return { toolCalls: [request] };
+  }),
   modelContextWindowTokens: 100_000,
 });
 `,
-    // eve reads a mount itself to find the package it mounts.
-    "agent/extensions/agentkit.ts": await adamSource(
-      "agent/extensions/agentkit.ts",
+    "agent/memory/agentkit.ts": reexport("agent/memory/agentkit.ts"),
+    "agent/tools/agentkit__search.ts": reexport(
+      "agent/tools/agentkit__search.ts",
     ),
-    "agent/tools/agentkit__recall_memory.ts": reexport(
-      "agent/tools/agentkit__recall_memory.ts",
+    "agent/tools/agentkit__search_aggregate.ts": reexport(
+      "agent/tools/agentkit__search_aggregate.ts",
     ),
-    "agent/tools/agentkit__save_memory.ts": reexport(
-      "agent/tools/agentkit__save_memory.ts",
-    ),
-    "agent/hooks/anonymous-expiry.ts": reexport(
-      "agent/hooks/anonymous-expiry.ts",
+    "agent/tools/agentkit__search_count.ts": reexport(
+      "agent/tools/agentkit__search_count.ts",
     ),
     // The two entries of adam's auth list that decide who a caller is on an
     // open deployment. The rate limiter is left out, so that its counters
@@ -90,8 +97,7 @@ export default eveChannel({
 beforeAll(async () => {
   vercel = await startIssuer();
   upstash = createUpstash();
-  const database = await upstash.listen();
-  closeUpstash = database.close;
+  database = await upstash.listen();
   const environment = {
     ...process.env,
     ...validEnv,
@@ -104,7 +110,7 @@ beforeAll(async () => {
   };
   app = await deployScratchApp({
     name: "memory-tools",
-    files: await scratchFiles(),
+    files: scratchFiles(),
     built: environment,
     started: environment,
   });
@@ -112,7 +118,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await app?.stop();
-  await closeUpstash?.();
+  await database?.close();
   await vercel?.close();
   await removeScratchApps();
 });
@@ -142,42 +148,35 @@ async function output(delivery: Delivery): Promise<unknown> {
 
 const fact = "User's favorite tea is oolong.";
 
+/** What search_memory found, as the model sees it. */
+interface Found {
+  memories: { id: string; text: string; source?: string }[];
+}
+
+const search = (query: string) => call("agentkit__search_memory", { query });
+
 describe("memory, in a built and started agent", () => {
-  it("recalls an anonymous visitor's memory by a word it contains", async () => {
-    const { session, delivery } = await caller().sessions.create({
-      message: call("agentkit__save_memory", { text: fact }),
-    });
-    expect(await output(delivery)).toEqual({
-      id: expect.any(String),
-      saved: true,
+  it("offers a visitor document search and no memory, and stores nothing of theirs", async () => {
+    const visit = await caller().sessions.create({
+      message: JSON.stringify({ offered: true }),
     });
 
-    const recalled = await output(
-      await session.send(call("agentkit__recall_memory", { query: "oolong" })),
-    );
+    expect(await output(visit.delivery)).toEqual([
+      "agentkit__search",
+      "agentkit__search_aggregate",
+      "agentkit__search_count",
+    ]);
+    // eve captures a turn after replying and holds the next message until
+    // then, so a second turn is read after the first one's capture.
+    await output(await visit.session.send(JSON.stringify({ offered: true })));
+    expect(
+      [...upstash.documents.keys()].filter((key) => key.includes("memorySlot")),
+    ).toEqual([]);
+  }, 120_000);
 
-    expect(recalled).toEqual([{ text: fact, score: expect.any(Number) }]);
-    // The recall searched this session's memories alone, by keyword, for
-    // the top 5.
-    const user = delivery.sessionId.replaceAll(":", "_");
-    expect(upstash.searches.at(-1)).toEqual({
-      index: "agentkit",
-      filter: {
-        userId: { $eq: user },
-        $mustNot: [{ sessionId: { $regex: ".+" } }],
-        text: { $smart: "oolong" },
-      },
-      limit: 5,
-    });
-    // The mount's own config is bound in this build: the extension kept the
-    // session's chat history under the session too. So only the memory
-    // tools' copy of the extension went unbound, as in a deployment.
-    expect(upstash.documents.has(`agentkit:chat:${user}:${user}`)).toBe(true);
-  }, 90_000);
-
-  it("recalls a signed-in caller's memory by a word it contains, in a later session", async () => {
+  it("recalls a signed-in caller's saved fact in a later session, and gives it to no one else", async () => {
     const first = await caller("user_1").sessions.create({
-      message: call("agentkit__save_memory", { text: "Lives in Lisbon." }),
+      message: call("agentkit__save_memory", { text: fact }),
     });
     expect(await output(first.delivery)).toEqual({
       id: expect.any(String),
@@ -185,11 +184,94 @@ describe("memory, in a built and started agent", () => {
     });
 
     const later = await caller("user_1").sessions.create({
-      message: call("agentkit__recall_memory", { query: "Lisbon" }),
+      message: JSON.stringify({ recalls: fact }),
+    });
+    expect(await output(later.delivery)).toBe(true);
+    const found = (await output(
+      await later.session.send(search("oolong")),
+    )) as Found;
+    expect(found.memories.map((memory) => memory.text)).toContain(fact);
+
+    const stranger = await caller("user_2").sessions.create({
+      message: JSON.stringify({ recalls: fact }),
+    });
+    expect(await output(stranger.delivery)).toBe(false);
+    const none = (await output(
+      await stranger.session.send(search("oolong")),
+    )) as Found;
+    // The stranger's own messages are stored for them and found; the saved
+    // fact is not.
+    expect(none.memories.map((memory) => memory.text)).not.toContain(fact);
+    expect(none.memories.map((memory) => memory.source)).not.toContain("agent");
+  }, 120_000);
+
+  it("keeps both what the caller said and what the agent replied, and offers no forget tool", async () => {
+    const turn = await caller("user_3").sessions.create({
+      message: call("agentkit__save_memory", {
+        text: "Owns a cat named Miso.",
+      }),
+    });
+    await output(turn.delivery);
+
+    const found = (await output(
+      await turn.session.send(search("Miso")),
+    )) as Found;
+    const sources = new Set(found.memories.map((memory) => memory.source));
+    expect(sources).toContain("agent");
+    expect(sources).toContain("agentMessage");
+    expect(sources).toContain("userMessage");
+
+    const tools = await turn.session.send(JSON.stringify({ offered: true }));
+    const offered = (await output(tools)) as string[];
+    expect(offered).toEqual(
+      expect.arrayContaining([
+        "agentkit__read_session",
+        "agentkit__save_memory",
+        "agentkit__search_memory",
+      ]),
+    );
+    expect(offered).not.toContain("agentkit__forget_memory");
+  }, 120_000);
+
+  describe("facts saved before the move", () => {
+    const old = "Lives in Lisbon.";
+    const oldFacts = () =>
+      upstash.searches.filter((search) => search.index === "agentkit").length;
+
+    // Written by the code that saved them before the move, to the keys it
+    // used, for the id a signed-in caller's token gives.
+    beforeAll(async () => {
+      const memory = new AgentMemory({
+        redis: new Redis({ url: database.url, token: "test" }),
+      });
+      await memory.add({
+        text: old,
+        userId: `${vercel.issuer}:user_4`.replaceAll(":", "_"),
+      });
+      // The old code's first read created the old index.
+      await memory.list({ userId: "none", limit: 1 });
     });
 
-    expect(await output(later.delivery)).toEqual([
-      { text: "Lives in Lisbon.", score: expect.any(Number) },
-    ]);
-  }, 90_000);
+    it("are copied on the caller's first turn, once", async () => {
+      const first = await caller("user_4").sessions.create({
+        message: JSON.stringify({ recalls: old }),
+      });
+      expect(await output(first.delivery)).toBe(true);
+      const copiedAt = oldFacts();
+      expect(copiedAt).toBeGreaterThan(0);
+
+      const second = await caller("user_4").sessions.create({
+        message: JSON.stringify({ recalls: old }),
+      });
+      expect(await output(second.delivery)).toBe(true);
+      expect(oldFacts()).toBe(copiedAt);
+    }, 120_000);
+
+    it("are not given to another caller", async () => {
+      const other = await caller("user_5").sessions.create({
+        message: JSON.stringify({ recalls: old }),
+      });
+      expect(await output(other.delivery)).toBe(false);
+    }, 120_000);
+  });
 });
