@@ -13,7 +13,7 @@ const entryPointDirectories = [
   "hooks",
   "instrumentation",
   "tools",
-  "extensions",
+  "memory",
 ];
 
 const agentRoot = fileURLToPath(new URL(".", import.meta.url));
@@ -50,7 +50,7 @@ describe("every entry point bootstraps telemetry", () => {
         join("hooks", "observability.ts"),
         join("instrumentation", "startup.ts"),
         join("tools", "bash.ts"),
-        join("extensions", "agentkit.ts"),
+        join("memory", "agentkit.ts"),
       ]),
     );
   });

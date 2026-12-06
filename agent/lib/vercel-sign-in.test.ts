@@ -8,7 +8,6 @@ import {
   it,
   vi,
 } from "vitest";
-import { agentkitUserId } from "./agentkit-user";
 import { VERCEL_SIGN_IN_ISSUER, vercelSignIn } from "./vercel-sign-in";
 import {
   createSigner,
@@ -181,34 +180,5 @@ describe("vercelSignIn", () => {
     expect((response as Response).headers.get("www-authenticate")).toBe(
       "Bearer",
     );
-  });
-
-  // AgentKit keys memory and chat history by agentkitUserId(), so this is
-  // what decides whether two signed-in people share them.
-  describe("memory and chat history", () => {
-    async function userIdOf(sub: string, sessionId: string) {
-      const caller = await signIn(vercel.idToken({ aud: clientId, sub }));
-      if (!caller) throw new Error("the token was not accepted");
-      return agentkitUserId({
-        session: {
-          id: sessionId,
-          auth: { current: caller, initiator: caller },
-        },
-      });
-    }
-
-    it("are keyed by each signed-in user's own Vercel user id", async () => {
-      const first = await userIdOf("user_1", "session-a");
-      const second = await userIdOf("user_2", "session-b");
-
-      expect(first).toBe(`${vercel.issuer}:user_1`);
-      expect(second).toBe(`${vercel.issuer}:user_2`);
-    });
-
-    it("follow one signed-in user from session to session", async () => {
-      expect(await userIdOf("user_1", "session-a")).toBe(
-        await userIdOf("user_1", "session-b"),
-      );
-    });
   });
 });

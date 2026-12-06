@@ -142,9 +142,9 @@ caller, so an expired sign-in fails loudly instead of quietly becoming a visitor
 
 - **Their own identity.** The caller is a `user` whose principal id is
   `https://vercel.com:` followed by their Vercel user id. Memory and chat history are
-  keyed by that id (`agent/lib/agentkit-user.ts`), so they follow the person from one
-  session to the next and are shared with no one. They are not expired: the 24-hour
-  expiry applies to anonymous sessions only.
+  scoped to that principal by eve's `byPrincipal` (`agent/memory/agentkit.ts`), so they follow
+  the person from one session to the next and are shared with no one. They are not
+  expired.
 - **Tools, the shared search index and the model budget.** Which tools depends on the
   deployment; the next section lists them.
 - **Their conversations are traced in full, exactly as every conversation is.**
@@ -180,14 +180,14 @@ What signing in opens depends on both settings:
   document search tools, whose index is shared by every caller; their own memory and
   chat history; and the model budget.
 - **`ALLOW_ANONYMOUS_ACCESS` on, `VERCEL_APP_CLIENT_ID` unset.** Nobody can sign in.
-  Every caller is an anonymous visitor, with chat, memory and chat history kept per
-  session, document search, and none of eve's default tools.
+  Every caller is an anonymous visitor, with chat, document search, and none of eve's
+  default tools and no memory.
 - **`ALLOW_ANONYMOUS_ACCESS` on, `VERCEL_APP_CLIENT_ID` set.** A visitor who does not
   sign in is that same anonymous visitor: no shell, no file tools, no web fetch, no web
   search, no sub-agent. A signed-in caller gets the five gated tools, the sandbox shell,
   sandbox files and web fetch that [Anonymous access](#anonymous-access) names, and the
   task tools that come with the shell, on top of what a visitor has, with memory and
-  chat history of their own that do not expire. Web search and the sub-agent
+  chat history of their own that do not expire. A visitor has none. Web search and the sub-agent
   stay off for every caller on such a deployment.
 
 So in both combinations where sign-in is on, whoever your app lets sign in can run
@@ -215,8 +215,8 @@ If you do not want signed-in callers to have that:
   the app; see [Register the app](#register-the-app).
 - **Or, on a deployment open to anonymous callers, delete the five gated tool files
   in `agent/tools/` that [Anonymous access](#anonymous-access) names, and
-  `agent/caller-tools.test.ts`, which tests them.** Keep the two `agentkit__` files
-  there: they are the memory tools, and they keep anonymous memories expirable. No setting
+  `agent/caller-tools.test.ts`, which tests them.** Keep the `agentkit__` files
+  there: they are the document search tools. No setting
   keeps sign-in and withholds the tools; those files are what gives them back. Without
   them, such a deployment has none of eve's default tools for any caller, and signing
   in gives an identity and separate memory and nothing else. A deployment that is not
@@ -379,15 +379,13 @@ Before turning it on:
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a
   built agent to pin all of this, on sessions that have not started a background task.
-  The two `agentkit__` files beside them are not
-  gated tools: they are adam's memory tools, which replace the extension's recall and
-  save, key each caller's memories, and let anonymous memories expire, so they stay
-  whatever you do with the five.
+  The `agentkit__` files beside them are not
+  gated tools: they are the document search tools, offered to every caller, so they
+  stay whatever you do with the five.
 - **Document search stays, and its index is shared.** What remains is chat plus
-  what the AgentKit extension contributes, none of it a default tool: memory, chat
-  history, and the document search tools `search`, `search_aggregate` and
-  `search_count`. Memory and chat history are kept per visitor, as described below.
-  The search index is not: it is the deployment's one shared index, so with this
+  the document search tools `search`, `search_aggregate` and `search_count`,
+  none of them a default tool. A visitor has no memory, as described below.
+  The search index is shared: it is the deployment's one shared index, so with this
   setting on every document in it is readable by anyone. Put only public material
   in it.
 - **Set it for the build as well as the running process.** The auth list is read
@@ -405,31 +403,13 @@ Before turning it on:
   turn costs one slot, and it keys on the `x-forwarded-for` header. Vercel
   overwrites that header itself; on another host, make sure your proxy does, because
   a caller who can send their own picks their own bucket.
-- **Every visitor who has not signed in is anonymous, and their memory is kept per
-  session.** eve gives all of them the same principal id, `anonymous`. `agent/lib/agentkit-user.ts` therefore
-  keys an anonymous caller's memory and chat history by session id, so one visitor's
-  saved facts are never recalled for another. The cost is that a visitor's memory
-  does not follow them into their next session. Callers with an identity are still
-  keyed by principal id, so a visitor who [signs in](#sign-in) keeps their memory
-  from session to session.
-- **Anonymous memory and chat history expire after 24 hours.** At the end of every
-  turn of an anonymous session, `agent/hooks/anonymous-expiry.ts` sets a 24-hour
-  Redis expiry on that session's chat-history key and on each of its memory keys, so
-  they expire 24 hours after the session's last turn. Signed-in callers' data is not
-  expired by this, nor any other principal's, and the extension's own deployment-wide
-  chat-history `ttlSeconds` stays off. The memory keys are not searched for:
-  `agent/tools/agentkit__save_memory.ts` replaces the extension's `save_memory`, and
-  for an anonymous caller writes each memory together with its entry in a per-session
-  set, `adam:session-memory-keys:<session>`, in one Redis transaction, so no memory
-  exists outside that set. A turn's expiry therefore costs two Redis round trips
-  however large the database is. The same transaction gives the memory and the set
-  their 24 hours, so a memory saved in a turn that never finishes still expires. To
-  share that transaction, adam writes the memory document itself, in the layout
-  AgentKit 0.20 uses; `agent/extensions/agentkit.test.ts` fails if the extension's
-  own save writes anything different.
-  Two things are not verified here, because they need a live Upstash database: how
-  Upstash treats an existing expiry when a document is rewritten, and whether its
-  search index drops expired memory documents.
+- **A visitor who has not signed in has no memory.** eve gives all of them the same
+  principal id, `anonymous`, and its `byPrincipal` scope turns memory off for it, so
+  nothing a visitor says is stored in Upstash and nothing is recalled for them. Within
+  a session the agent still sees the conversation, which is eve's own session history,
+  not the memory slot. A visitor who [signs in](#sign-in) gets memory from session to
+  session. [ADR-006](decisions/006-keep-memory-in-eves-memory-slot.md) records why,
+  replacing the 24-hour session memory of [ADR-002](decisions/002-opt-in-anonymous-access.md).
 - **The agent describes itself only to operators.** `GET /eve/v1/info`, which lists
   the agent's model, tools, and source file paths, answers only the project's own
   deployments and Vercel team (`vercelOidc()`) and local development. Anonymous and
@@ -484,8 +464,51 @@ shell's task tools; no caller on such a deployment gets web search or the sub-ag
    linked through Vercel for GitHub and automatic production aliasing left on.
    **Force Promote** on a deployment's page bypasses the check in an emergency.
 
+## Memory before the slot
+
+Before memory moved into eve's memory slot ([ADR-006](decisions/006-keep-memory-in-eves-memory-slot.md)),
+adam kept a caller's saved facts and chat transcripts under other Redis keys. The move
+deletes none of them. These stay where they are:
+
+| Key or index                     | What it held                                | After the move                                      |
+| -------------------------------- | ------------------------------------------- | --------------------------------------------------- |
+| `agentkit:memory:<user>:<id>`    | a signed-in caller's saved facts            | copied into the slot on their first turn, then left |
+| `agentkit:chat:<user>:<session>` | past transcripts, both sides                | left in place; the slot does not read them          |
+| `adam:session-memory-keys:<id>`  | visitors' memory keys, expiring in 24 hours | expire on their own within 24 hours                 |
+| search index `agentkit`          | the index over the first two                | still read by the copy                              |
+
+The copy is `agent/lib/legacy-memory.ts`. On a signed-in caller's first turn it reads that
+caller's old facts from the `agentkit` index, saves each through the slot's own
+`save_memory`, and sets `adam:memory-copied:<scope key>` so it runs once. A later release
+removes it. The slot's own records are under `agentkit:memorySlot` with the index
+`agentkit_memorySlot`, which uses one of the database's search indexes: a free Upstash
+database allows one, so drop the old `agentkit` index below before you run into that.
+
+To delete the old keys, once the callers who matter have had a turn since the move, run
+this from a clone with `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in
+`.env.local`. It removes the three key families above and the old index, and nothing
+under `agentkit:memorySlot`:
+
+```sh
+node --env-file=.env.local --input-type=module -e '
+import { Redis } from "@upstash/redis";
+const redis = Redis.fromEnv();
+for (const match of ["agentkit:memory:*", "agentkit:chat:*", "adam:session-memory-keys:*"]) {
+  let cursor = "0";
+  do {
+    const [next, keys] = await redis.scan(cursor, { match, count: 500 });
+    cursor = String(next);
+    if (keys.length > 0) await redis.del(...keys);
+  } while (cursor !== "0");
+}
+await redis.exec(["SEARCH.DROP", "agentkit"]);
+'
+```
+
 ## Dependency pinning
 
-`renovate.json` groups `eve` with `@upstash/agentkit-eve` and
-`@upstash/agentkit-eve-extension` so they update as one unit; the rule's
-`description` carries the reasoning.
+`@upstash/agentkit-eve` and `@upstash/agentkit-sdk` are exact pins, because AgentKit's
+index and key layout is part of what adam stores. `@upstash/agentkit-eve` accepts any
+eve from 1.0, so eve and the AgentKit packages are not paired in `renovate.json`; the
+direct `@upstash/agentkit-sdk` pin is used only by `agent/lib/legacy-memory.ts` and goes
+with it.

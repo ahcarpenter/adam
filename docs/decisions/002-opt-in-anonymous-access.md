@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Its bullet on anonymous memory and chat history is superseded by [ADR-006](006-keep-memory-in-eves-memory-slot.md).
 
 ## Date
 

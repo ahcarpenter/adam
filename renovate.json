@@ -42,16 +42,6 @@
       "description": "SDK 2 hold, see the @opentelemetry/api rule: the SDK 3 release of this starts at 0.35.0.",
       "matchPackageNames": ["@opentelemetry/winston-transport"],
       "allowedVersions": "<0.35.0"
-    },
-    {
-      "description": "eve and the Upstash AgentKit extension are a matched pair: the extension's _manifest.json declares the eve release it was built with and its distribution contract, and `eve build` fails when the installed eve is older than that release or does not support that contract. The extension pins its own @upstash/agentkit-sdk, which agent/tools/agentkit__recall_memory.ts also uses directly, so adam's copy must move with it. Group them so none moves alone.",
-      "groupName": "eve runtime",
-      "matchPackageNames": [
-        "eve",
-        "@upstash/agentkit-eve",
-        "@upstash/agentkit-eve-extension",
-        "@upstash/agentkit-sdk"
-      ]
     }
   ]
 }
