@@ -219,6 +219,7 @@ describe("memory, in a built and started agent", () => {
     const sources = new Set(found.memories.map((memory) => memory.source));
     expect(sources).toContain("agent");
     expect(sources).toContain("agentMessage");
+    expect(sources).toContain("userMessage");
 
     const tools = await turn.session.send(JSON.stringify({ offered: true }));
     const offered = (await output(tools)) as string[];
