@@ -61,9 +61,11 @@ export function defaultTransports(): unknown[] {
  * parseEnv) so a misconfigured process fails at startup in every mode,
  * local dev included. No-op when the default logger already has transports.
  *
- * The logger provider is registered once per process, not once per copy of
- * this module: a process that loads the module twice configures both copies'
- * winston, and both bridge into the one provider the OTel logs API holds.
+ * The logger provider is registered once per process, not once per load of
+ * this module: a process can evaluate the module more than once, and each
+ * evaluation runs ensureLogger. oncePerProcess keeps the registration on a
+ * process-global key, so a later evaluation only configures the default
+ * logger and bridges into the provider already registered.
  */
 export function ensureLogger(): void {
   if (defaultTransports().length > 0) return;
