@@ -375,9 +375,9 @@ Before turning it on:
   follow-up on a session where a signed-in user started a background command is offered those two tools, though still no shell,
   files or web fetch. It cannot stop that command: eve holds a message from another
   caller until the running turn ends, and a turn does not end while its tasks work, so
-  the follow-up finds no task to wait for or stop. On a session created since eve
-  recorded members, that caller is refused instead. Callers who authenticate as the same
-  principal, such as every anonymous caller, share sessions.
+  the follow-up finds no task to wait for or stop. On a session the test suite creates
+  fresh, eve records its members and refuses that caller instead. Callers who
+  authenticate as the same principal, such as every anonymous caller, share sessions.
   To give signed-in callers every default tool, run a
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a

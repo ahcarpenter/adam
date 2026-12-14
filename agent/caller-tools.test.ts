@@ -204,12 +204,9 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     60_000,
   );
 
-  // A session created since eve records members serves its routes only to
-  // them (eve's channel docs, "Session access"), so a caller who is not a
-  // member is refused, whatever it is offered, and the members' turns are
-  // each judged for the caller who sends them. Sessions created before that
-  // stay open to every caller the auth admits, and callers sharing a
-  // principal share sessions; this test covers sessions created since.
+  // The session here is created by this test, so eve records its members
+  // and refuses a caller who is not one (eve's channel docs, "Session
+  // access"). Each member's turn is still judged for the caller who sends it.
   it("offers each member's turn the tools its caller may use, and refuses a non-member", async () => {
     const { session, delivery } = await caller(
       open.host,
