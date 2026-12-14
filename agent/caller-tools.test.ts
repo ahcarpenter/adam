@@ -1,4 +1,4 @@
-import { Client, ClientError } from "eve/client";
+import { Client, ClientError, SessionNotActiveError } from "eve/client";
 import type { Delivery } from "eve/sessions";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { validEnv } from "#lib/env.fixtures";
@@ -194,11 +194,11 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     60_000,
   );
 
-  // eve does not enforce session ownership, so a caller is judged turn by
-  // turn: knowing a signed-in user's session id earns an anonymous caller
-  // nothing, and signing in mid-session is enough to get the tools. That
-  // holds on a session that has not started a task, as none here does.
-  it("decides again on every turn, as the caller of a session changes", async () => {
+  // A session records its members when it is created, and eve serves its
+  // routes only to them (eve's channel docs, "Session access"). So a caller
+  // who is not a member is refused, whatever it is offered, and the
+  // members' turns are each judged for the caller who sends them.
+  it("offers each member's turn the tools its caller may use, and refuses a non-member", async () => {
     const { session, delivery } = await caller(
       open.host,
       "user_1",
@@ -206,8 +206,8 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     expect(await offered(open, delivery)).toEqual(offeredWithBash);
 
     const anonymous = caller(open.host).sessions.attach(delivery.sessionId);
-    expect(await offered(open, await anonymous.send("hello again"))).toEqual(
-      [],
+    await expect(anonymous.send("hello again")).rejects.toSatisfy((error) =>
+      SessionNotActiveError.is(error),
     );
 
     expect(await offered(open, await session.send("and again"))).toEqual(
@@ -215,7 +215,7 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     );
   }, 90_000);
 
-  it("offers the tools to a caller who signs in on an anonymous session", async () => {
+  it("refuses a caller who signs in on an anonymous session it is not a member of", async () => {
     const { delivery } = await caller(open.host).sessions.create({
       message: "hello",
     });
@@ -224,8 +224,8 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     const signedIn = caller(open.host, "user_1").sessions.attach(
       delivery.sessionId,
     );
-    expect(await offered(open, await signedIn.send("hello again"))).toEqual(
-      offeredWithBash,
+    await expect(signedIn.send("hello again")).rejects.toSatisfy((error) =>
+      SessionNotActiveError.is(error),
     );
   }, 90_000);
 
