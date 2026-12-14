@@ -224,7 +224,7 @@ describe("eve channel access", () => {
         ["an anonymous caller", () => new Request(`${origin}/eve/v1/info`)],
         ["a signed-in caller", () => createSession("203.0.113.7", idToken())],
       ])("refuses %s with a 500 before any other entry", async (_, request) => {
-        stubUpstash();
+        const commands = stubUpstash();
         const { auth } = await loadChannel(
           setting,
           "production",
@@ -239,6 +239,9 @@ describe("eve channel access", () => {
           challenge: null,
           code: "access_setting_mismatch",
         });
+        // The rate limiter sits after this guard, so a refused request must not
+        // reach it: a guard moved behind it would spend a slot here.
+        expect(commands).toEqual([]);
       });
     },
   );
