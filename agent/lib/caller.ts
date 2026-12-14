@@ -8,9 +8,11 @@ import { parseEnv } from "#lib/env";
  *
  * The caller of the active turn decides, with the session's initiator
  * standing in when a turn has no caller of its own. An anonymous follow-up
- * on a session a named user started is therefore not that user: eve does not
- * enforce session ownership, so knowing a session id must not be enough to
- * act as its initiator.
+ * on a session a named user started is therefore not that user. eve refuses
+ * a non-member of a session created since it records members, so this rule
+ * decides only for sessions that predate that record and for callers who
+ * share a principal with the initiator. There, knowing a session id must not
+ * be enough to act as its initiator.
  *
  * The tools a caller is offered on a deployment open to anonymous callers
  * (offeredToIdentifiedCallers, below) go through this one rule. Memory does

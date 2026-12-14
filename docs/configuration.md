@@ -362,19 +362,22 @@ Before turning it on:
   identified caller includes anyone your app lets sign in: read
   [What a signed-in caller can use](#what-a-signed-in-caller-can-use). The rule is
   one function, `identifiedCaller` in `agent/lib/caller.ts`, and it judges the caller
-  of the turn, not of the session: an anonymous follow-up on a signed-in user's
-  session gets none of the five. `web_search` and the sub-agent do not come back for
+  of the turn, not of the session: on a session that predates recorded members, an
+  anonymous follow-up on a signed-in user's session gets none of the five. eve refuses
+  that follow-up on a session created since, before any turn runs. `web_search` and the sub-agent do not come back for
   anyone, because eve fixes those when the agent is built and cannot decide them per
   caller. eve's task tools, `eve__task_wait` and `eve__task_cancel`, come with the
   shell: `bash` hands a command still running after two minutes to a background task,
   unless the call set a `timeout` of 120 seconds or less, which stops the command
   instead, and the task tools wait for or stop that task. eve offers them on every turn
   whose caller gets `bash`, and on every later turn of a session that has started a
-  task, whoever its caller is. So an anonymous follow-up on a session where a signed-in
-  user started a background command is offered those two tools, though still no shell,
+  task, whoever its caller is. So on a session that predates recorded members, an anonymous
+  follow-up on a session where a signed-in user started a background command is offered those two tools, though still no shell,
   files or web fetch. It cannot stop that command: eve holds a message from another
   caller until the running turn ends, and a turn does not end while its tasks work, so
-  the follow-up finds no task to wait for or stop.
+  the follow-up finds no task to wait for or stop. On a session created since eve
+  recorded members, that caller is refused instead. Callers who authenticate as the same
+  principal, such as every anonymous caller, share sessions.
   To give signed-in callers every default tool, run a
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a

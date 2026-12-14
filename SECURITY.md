@@ -66,8 +66,9 @@ real traffic:
   tools, decided again before every model call, and eve's two task tools that come with
   the shell; web search and the sub-agent are off for every caller on such a deployment.
   The task tools stay on for every later turn of a session where a background command
-  has started, so an anonymous caller who knows that session's id is offered them too,
-  without the shell. That caller cannot stop the earlier command: eve holds another
+  has started, so on a session that predates recorded members an anonymous caller who
+  knows that session's id is offered them too, without the shell. eve refuses that
+  caller on a session created since. That caller cannot stop the earlier command: eve holds another
   caller's message until the running turn ends, and a turn does not end while its
   background commands run; read
   [Anonymous access](docs/configuration.md#anonymous-access).
