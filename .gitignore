@@ -10,3 +10,4 @@ dist
 .claude/settings.local.json
 SOUL.md
 coverage
+agent/lib/access-stamp.generated.ts

@@ -74,10 +74,15 @@ export default defineAgent({
   // open deployment. The rate limiter is left out: it needs Upstash.
   files["agent/channels/eve.ts"] = `import { none } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
+import { BUILT_ALLOW_ANONYMOUS_ACCESS } from "../lib/access-stamp.generated";
+import { refuseMismatchedAccess } from ${adamFile("agent/lib/access-stamp.ts")};
 import { vercelSignIn } from ${adamFile("agent/lib/vercel-sign-in.ts")};
 
 export default eveChannel({
   auth: [
+    refuseMismatchedAccess(BUILT_ALLOW_ANONYMOUS_ACCESS, {
+      ALLOW_ANONYMOUS_ACCESS: process.env.ALLOW_ANONYMOUS_ACCESS === "true",
+    }),
     vercelSignIn({
       clientId: ${JSON.stringify(clientId)},
       issuer: process.env.TEST_ISSUER,
@@ -245,19 +250,19 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
   });
 });
 
-// agent/agent.ts and the per-caller tool files read ALLOW_ANONYMOUS_ACCESS
-// when the agent is built, and the tool files read it again when it starts,
-// through offeredToIdentifiedCallers (agent/lib/caller.ts). The
+// agent/agent.ts stamps the setting it is built with into
+// agent/lib/access-stamp.generated.ts, and the channel refuses every request
+// when the process starts with another value (refuseMismatchedAccess). The
 // dangerous disagreement is an agent built closed, with eve's default tools
-// compiled in, started open: anonymous callers are admitted. This pins what
-// eve does then, which is refuse every request, so an upgrade that started
-// serving such an agent would fail here rather than in production.
+// compiled in, started open: without the refusal, anonymous callers would be
+// admitted. These pin both directions for both callers, so an upgrade that
+// stopped refusing would fail here rather than in production.
 describe.each([
-  { built: "false", started: "true", detail: "to provide an execute function" },
-  { built: "true", started: "false", detail: "to be created by defineDynamic" },
+  { built: "false", started: "true" },
+  { built: "true", started: "false" },
 ] as const)(
   "an agent built with ALLOW_ANONYMOUS_ACCESS=$built and started with $started",
-  ({ built, started, detail }) => {
+  ({ built, started }) => {
     let mismatched: ScratchApp;
 
     beforeAll(async () => {
@@ -270,7 +275,7 @@ describe.each([
       ["an anonymous caller", undefined],
       ["a signed-in caller", "user_1"],
     ])(
-      "answers %s 500 and runs no turn",
+      "refuses %s with a 500 naming the mismatch, and starts no session",
       async (_, sub) => {
         const failure = await caller(mismatched.host, sub)
           .sessions.create({ message: "hello" })
@@ -281,8 +286,7 @@ describe.each([
 
         expect(failure).toBeInstanceOf(ClientError);
         expect((failure as ClientError).status).toBe(500);
-        expect(mismatched.log()).toContain(detail);
-        expect(mismatched.log()).toMatch(/from "tools\/\w+\.ts"/);
+        expect((failure as ClientError).code).toBe("access_setting_mismatch");
       },
       60_000,
     );

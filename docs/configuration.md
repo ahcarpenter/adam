@@ -338,6 +338,11 @@ or puts its own auth provider in the list.
 every caller without a credential, and builds the agent without eve's default tools,
 so an anonymous caller is offered none of them. It exists for a public chat demo
 deployment.
+
+The build records the value it was made with. A process started with the other value
+refuses every request with a `500` and the code `access_setting_mismatch`, before any
+session starts, so a redeploy that reuses a build cannot serve tools that build did not
+intend.
 Set it on the deployment, not in the repository, and leave it out of the Deploy
 button: a fork should have to choose it.
 

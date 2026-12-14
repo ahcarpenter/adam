@@ -1,4 +1,5 @@
 import { defineAgent } from "eve";
+import { stampAccessSetting } from "#lib/access-stamp";
 import { parseEnv } from "#lib/env";
 
 // eve resolves this module at compile time and does not import it when the
@@ -7,6 +8,7 @@ import { parseEnv } from "#lib/env";
 // environment. A started process is covered by the same check in
 // agent/instrumentation/.
 const env = parseEnv();
+stampAccessSetting(env.ALLOW_ANONYMOUS_ACCESS);
 
 export default defineAgent({
   // A string model ID routes through the Vercel AI Gateway, so no provider
@@ -31,10 +33,11 @@ export default defineAgent({
   // with no shell, but finds no task to wait for or stop: eve holds another
   // caller's message until the running turn ends, and a turn does not end
   // while its tasks work.
-  // Those files read the same setting as this one, and eve refuses every
-  // request if they disagree with the build: an agent built with one value
-  // and started with the other answers 500 rather than serving tools the
-  // build did not intend.
+  // Those files read the same setting as this one. The build records it, and
+  // the channel refuses every request when the process starts with the other
+  // value (refuseMismatchedAccess in agent/lib/access-stamp.ts), so an agent
+  // built with one value and started with the other answers 500 rather than
+  // serving tools the build did not intend.
   // What stays for an anonymous caller is not a default tool: chat and
   // document search (search, search_aggregate, search_count), whose index is
   // shared by every caller and so readable by anyone. A visitor has no

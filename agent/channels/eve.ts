@@ -7,10 +7,12 @@ import {
   vercelOidc,
 } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
+import { refuseMismatchedAccess } from "#lib/access-stamp";
 import { type Env, parseEnv } from "#lib/env";
 import { observeRateLimit } from "#lib/observed-auth";
 import { ensureTelemetry } from "#lib/telemetry";
 import { vercelSignIn } from "#lib/vercel-sign-in";
+import { BUILT_ALLOW_ANONYMOUS_ACCESS } from "../lib/access-stamp.generated";
 
 ensureTelemetry();
 
@@ -45,6 +47,10 @@ function lastResort(env: Env): AuthFn<Request>[] {
 
 export default eveChannel({
   auth: [
+    // Refuses every caller when the build and this process disagree on the
+    // anonymous-access setting, so the agent's compiled tools never serve a
+    // caller the build did not intend. Before any other entry, so no turn runs.
+    refuseMismatchedAccess(BUILT_ALLOW_ANONYMOUS_ACCESS, env),
     // Gate, not an identity provider: throttles POSTs (one turn consumes one
     // rate-limit slot) and falls through to the authenticators below when
     // under the limit. Wrapped so a rejection leaves a log line and a metric
