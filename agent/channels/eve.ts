@@ -55,7 +55,8 @@ export default eveChannel({
     // rate-limit slot) and falls through to the authenticators below when
     // under the limit. Wrapped so a rejection leaves a log line and a metric
     // — it happens before any turn exists, so no trace records it.
-    // First in the list, so it also throttles the callers none() accepts.
+    // Right after the mismatch check, ahead of every sign-in entry, so it also
+    // throttles the callers none() accepts.
     observeRateLimit(
       createRateLimitAuth({
         limiter: Ratelimit.slidingWindow(20, "1 m"),

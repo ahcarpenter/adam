@@ -45,8 +45,14 @@ async function loadChannel(
   setting: Setting,
   environment: Environment = "production",
   appClientId?: string,
+  built: boolean | null = setting === "true",
 ) {
   vi.resetModules();
+  // The channel reads the value the build recorded. A build writes that file,
+  // which a checkout does not have until one runs, so each case states it here.
+  vi.doMock("../lib/access-stamp.generated", () => ({
+    BUILT_ALLOW_ANONYMOUS_ACCESS: built,
+  }));
   for (const [key, value] of Object.entries({
     ...validEnv,
     ...environments[environment],
@@ -204,6 +210,35 @@ describe("eve channel access", () => {
         await expect(
           routeAuth(new Request(`${devOrigin}/eve/v1/info`), auth),
         ).resolves.toMatchObject({ principalId: "local-dev" });
+      });
+    },
+  );
+
+  describe.each<[boolean, Setting]>([
+    [true, "false"],
+    [false, "true"],
+  ])(
+    "with a build recorded as %s and started as ALLOW_ANONYMOUS_ACCESS=%s",
+    (built, setting) => {
+      it.each([
+        ["an anonymous caller", () => new Request(`${origin}/eve/v1/info`)],
+        ["a signed-in caller", () => createSession("203.0.113.7", idToken())],
+      ])("refuses %s with a 500 before any other entry", async (_, request) => {
+        stubUpstash();
+        const { auth } = await loadChannel(
+          setting,
+          "production",
+          clientId,
+          built,
+        );
+
+        await expect(
+          rejection(await routeAuth(request(), auth)),
+        ).resolves.toEqual({
+          status: 500,
+          challenge: null,
+          code: "access_setting_mismatch",
+        });
       });
     },
   );

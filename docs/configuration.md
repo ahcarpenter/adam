@@ -340,9 +340,10 @@ so an anonymous caller is offered none of them. It exists for a public chat demo
 deployment.
 
 The build records the value it was made with. A process started with the other value
-refuses every request with a `500` and the code `access_setting_mismatch`, before any
-session starts, so a redeploy that reuses a build cannot serve tools that build did not
-intend.
+refuses every request on the channel's routes with a `500` and the code
+`access_setting_mismatch`, before any session starts or turn runs, so a redeploy that
+reuses a build cannot serve tools that build did not intend. The health check stays
+reachable.
 Set it on the deployment, not in the repository, and leave it out of the Deploy
 button: a fork should have to choose it.
 
@@ -401,13 +402,12 @@ Before turning it on:
   Vercel both read the same project variable, and changing it takes a redeploy. If
   you build and start in separate steps elsewhere, give both the same value. An
   agent built with one value and started with the other does not serve: every
-  request gets a `500`, and the log names one of the five tool files,
-  because what the file exports no longer matches what was compiled. That includes
-  the dangerous case, an agent built with `false`, default tools compiled in, and
-  started with `true`.
-- **The rate limit is 20 messages a minute per address.** The limiter is the first
-  entry in the auth list, so it applies to anonymous callers before `none()` accepts
-  them, and the 21st message inside a minute gets a `403`. It counts `POST`s, so one
+  request on the channel's routes gets a `500` with the code `access_setting_mismatch`.
+  That includes the dangerous case, an agent built with `false`, default tools compiled
+  in, and started with `true`.
+- **The rate limit is 20 messages a minute per address.** The limiter follows the
+  mismatch check and comes before the sign-in entries, so it applies to anonymous callers
+  before `none()` accepts them, and the 21st message inside a minute gets a `403`. It counts `POST`s, so one
   turn costs one slot, and it keys on the `x-forwarded-for` header. Vercel
   overwrites that header itself; on another host, make sure your proxy does, because
   a caller who can send their own picks their own bucket.
