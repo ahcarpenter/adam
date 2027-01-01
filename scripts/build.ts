@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { stampAccessSetting } from "#lib/access-stamp";
 import { type Compile, isolatedBuild } from "#scripts/isolated-build";
 
@@ -8,13 +9,19 @@ import { type Compile, isolatedBuild } from "#scripts/isolated-build";
 const projectRoot = process.cwd();
 const args = process.argv.slice(2);
 
+// Started through Node, as scripts/connect.ts does: Windows cannot run the
+// shell script in node_modules/.bin.
+const eve = join(
+  dirname(createRequire(import.meta.url).resolve("eve/package.json")),
+  "bin/eve.js",
+);
+
 const eveBuild: Compile = (directory, buildArgs) =>
   new Promise((done, fail) => {
-    spawn(
-      join(projectRoot, "node_modules", ".bin", "eve"),
-      ["build", ...buildArgs],
-      { cwd: directory, stdio: "inherit" },
-    )
+    spawn(process.execPath, [eve, "build", ...buildArgs], {
+      cwd: directory,
+      stdio: "inherit",
+    })
       .on("error", fail)
       .on("exit", (code) =>
         code === 0 ? done() : fail(new Error(`eve build exited with ${code}`)),

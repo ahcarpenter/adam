@@ -293,7 +293,7 @@ injects Vercel context at session start because it detects an eve project.
 Coverage is gated at 95% for both the project and the patch, wherever the tests run:
 [How CI checks a change](#how-ci-checks-a-change) says how much of it a pull request
 checks. The unit-testable surface is `agent/lib/**` and `scripts/**`; the files that the
-eve runtime executes, and the entry points of `pnpm connect` and CI, are excluded from
+eve runtime executes, and the entry points of `pnpm connect`, `pnpm build` and CI, are excluded from
 coverage in both [`vitest.config.ts`](vitest.config.ts), which lists them, and
 [`codecov.yml`](codecov.yml). If you add logic worth testing, put it in `agent/lib/` so
 it can be tested.

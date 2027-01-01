@@ -8,6 +8,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -126,6 +127,16 @@ function copyProject(root: string, copy: string): void {
   }
 }
 
+// eve saves the gateway's model list here and builds from the saved one when it
+// cannot download it, so every copy shares the project's. The link is a
+// junction on Windows, which needs no extra rights.
+function shareModelCatalog(root: string, copy: string): void {
+  const cache = join(root, ".eve", "cache");
+  mkdirSync(cache, { recursive: true });
+  mkdirSync(join(copy, ".eve"), { recursive: true });
+  symlinkSync(cache, join(copy, ".eve", "cache"), "junction");
+}
+
 // eve's key for a project's local sandboxes, which it writes into the output.
 function sandboxScope(appRoot: string): string {
   return createHash("sha256").update(appRoot).digest("hex").slice(0, 16);
@@ -139,7 +150,14 @@ function relocate(
   copy: string,
   id: string,
 ): void {
-  const relative = `${COPIES}/${id}`;
+  // A separator is "/" or, on Windows, backslashes: one, or more where eve
+  // wrote the path inside a string.
+  const separator = String.raw`(?:/|\\+)`;
+  const directory = [String.raw`\.eve`, "build-copies", id].join(separator);
+  const inPath = new RegExp(
+    `${separator}${directory}|${directory}${separator}`,
+    "g",
+  );
   for (const entry of readdirSync(output, {
     recursive: true,
     withFileTypes: true,
@@ -150,8 +168,7 @@ function relocate(
     if (!bytes.includes(id) && !bytes.includes(sandboxScope(copy))) continue;
     const text = bytes
       .toString("utf8")
-      .replaceAll(`/${relative}`, "")
-      .replaceAll(`${relative}/`, "")
+      .replace(inPath, "")
       .replaceAll(sandboxScope(copy), sandboxScope(root));
     if (text.includes(id)) {
       throw new Error(
@@ -190,6 +207,7 @@ export async function isolatedBuild({
       removeAbandonedCopies(copies);
       copyProject(root, copy);
       stampAccessSetting(null, copy);
+      shareModelCatalog(root, copy);
     });
     await compile(copy, fromRoot(args, root));
     const output = join(copy, ".output");

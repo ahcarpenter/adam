@@ -108,6 +108,14 @@ function heldBuild(root: string, setting: string) {
   ];
 }
 
+// Takes the lock as another running build would, and answers its release.
+function holdLock(root: string): () => void {
+  const lock = join(root, ".eve", "build.lock");
+  mkdirSync(lock, { recursive: true });
+  writeFileSync(join(lock, "pid"), String(process.pid));
+  return () => rmSync(lock, { recursive: true });
+}
+
 afterEach(() => {
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true });
@@ -134,19 +142,39 @@ describe("isolatedBuild", () => {
 
   it("reads only after another build has finished reading", async () => {
     const root = project();
-    const lock = join(root, ".eve", "build.lock");
-    mkdirSync(lock, { recursive: true });
-    writeFileSync(join(lock, "pid"), String(process.pid));
-    const compile = vi.fn(compileAtOnce);
+    writeFileSync(join(root, ".env"), "before");
+    const release = holdLock(root);
+    const compile = vi.fn<Compile>(async (directory) =>
+      writeOutput(directory, readFileSync(join(directory, ".env"), "utf8")),
+    );
 
     const build = isolatedBuild({ projectRoot: root, args: [], compile });
     await sleep(150);
-    expect(compile).not.toHaveBeenCalled();
-    rmSync(lock, { recursive: true });
+    writeFileSync(join(root, ".env"), "after");
+    release();
     await build;
 
-    expect(compile).toHaveBeenCalledOnce();
-    expect(existsSync(lock)).toBe(false);
+    expect(published(root)).toMatchObject({ setting: "after" });
+    expect(existsSync(join(root, ".eve", "build.lock"))).toBe(false);
+  });
+
+  it("publishes only once another build has let go of the lock", async () => {
+    const root = project();
+    mkdirSync(join(root, ".output"));
+    writeFileSync(join(root, ".output", "index.mjs"), '"previous"');
+    let release = (): void => {};
+    const compile: Compile = async (directory) => {
+      release = holdLock(root);
+      writeOutput(directory, "next");
+    };
+
+    const build = isolatedBuild({ projectRoot: root, args: [], compile });
+    await sleep(150);
+    expect(published(root)).toBe("previous");
+    release();
+    await build;
+
+    expect(published(root)).toMatchObject({ setting: "next" });
   });
 
   it.each([
@@ -222,6 +250,45 @@ describe("isolatedBuild", () => {
     ]);
     expect(existsSync(join(root, ".eve", "sandbox-cache", "template"))).toBe(
       true,
+    );
+  });
+
+  it("gives each copy the project's saved model list", async () => {
+    const root = project();
+    const cache = join(root, ".eve", "cache");
+    mkdirSync(cache, { recursive: true });
+    writeFileSync(join(cache, "model-catalog.json"), "saved");
+    const compile: Compile = async (directory) =>
+      writeOutput(
+        directory,
+        readFileSync(
+          join(directory, ".eve", "cache", "model-catalog.json"),
+          "utf8",
+        ),
+      );
+
+    await isolatedBuild({ projectRoot: root, args: [], compile });
+
+    expect(published(root)).toMatchObject({ setting: "saved" });
+    expect(readdirSync(cache)).toEqual(["model-catalog.json"]);
+  });
+
+  it("points Windows paths back at the project", async () => {
+    const root = project();
+    const compile: Compile = async (directory) => {
+      writeOutput(directory, "");
+      const id = directory.split("/").at(-1) ?? "";
+      const path = ["C:", "app", ".eve", "build-copies", id, "agent"];
+      writeFileSync(
+        join(directory, ".output", "paths"),
+        [path.join("\\"), path.join("\\\\")].join(" "),
+      );
+    };
+
+    await isolatedBuild({ projectRoot: root, args: [], compile });
+
+    expect(readFileSync(join(root, ".output", "paths"), "utf8")).toBe(
+      "C:\\app\\agent C:\\\\app\\\\agent",
     );
   });
 });
