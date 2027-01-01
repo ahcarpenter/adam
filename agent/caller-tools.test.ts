@@ -1,4 +1,4 @@
-import { Client, ClientError } from "eve/client";
+import { Client, ClientError, SessionNotActiveError } from "eve/client";
 import type { Delivery } from "eve/sessions";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { validEnv } from "#lib/env.fixtures";
@@ -9,6 +9,7 @@ import {
   type ScratchApp,
 } from "#lib/scratch-app.fixtures";
 import { startIssuer } from "#lib/vercel-sign-in.fixtures";
+import { withBuildAccess } from "#scripts/access-setting";
 
 // Which tools a caller is offered is decided inside eve, before every model
 // call, from files eve compiles. So this runs eve itself, built and
@@ -48,8 +49,20 @@ const offeredWithBash = [
 
 let vercel: Awaited<ReturnType<typeof startIssuer>>;
 
-/** The scratch app's files, all of them adam's own but the model. */
-function scratchFiles(): Record<string, string> {
+/**
+ * The scratch app's files, all of them adam's own but the model.
+ *
+ * A mock model is an object, so eve loads the scratch agent.ts again when the
+ * server starts, which it does not do for adam's model ID. adam's agent.ts
+ * stops on a setting that differs from its build, so an app that is to be
+ * started with the other setting leaves it out, and the channel answers as it
+ * does on a deployment.
+ */
+function scratchFiles({
+  adamsAgent,
+}: {
+  adamsAgent: boolean;
+}): Record<string, string> {
   const files: Record<string, string> = {};
   // adam's own tool files, re-exported from where they are.
   for (const tool of perCaller) {
@@ -58,9 +71,12 @@ function scratchFiles(): Record<string, string> {
   }
   files["agent/instructions.md"] = "A test agent.\n";
   // adam's agent definition with only the model replaced.
+  const base = adamsAgent
+    ? `import adam from ${adamFile("agent/agent.ts")};`
+    : "const adam = {};";
   files["agent/agent.ts"] = `import { defineAgent } from "eve";
 import { mockModel } from "eve/evals";
-import adam from ${adamFile("agent/agent.ts")};
+${base}
 
 export default defineAgent({
   ...adam,
@@ -74,10 +90,14 @@ export default defineAgent({
   // open deployment. The rate limiter is left out: it needs Upstash.
   files["agent/channels/eve.ts"] = `import { none } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
+import { refuseMismatchedAccess } from ${adamFile("agent/lib/access-guard.ts")};
 import { vercelSignIn } from ${adamFile("agent/lib/vercel-sign-in.ts")};
 
 export default eveChannel({
   auth: [
+    refuseMismatchedAccess({
+      ALLOW_ANONYMOUS_ACCESS: process.env.ALLOW_ANONYMOUS_ACCESS === "true",
+    }),
     vercelSignIn({
       clientId: ${JSON.stringify(clientId)},
       issuer: process.env.TEST_ISSUER,
@@ -91,15 +111,17 @@ export default eveChannel({
 
 /** The environment a scratch app runs in, under one state of the setting. */
 function environment(allowAnonymousAccess: "true" | "false") {
-  return {
-    ...process.env,
-    ...validEnv,
-    // Under vitest's NODE_ENV=test eve swaps every authored model for its
-    // own bootstrap model, which does not report the tools.
-    NODE_ENV: "production",
-    ALLOW_ANONYMOUS_ACCESS: allowAnonymousAccess,
-    TEST_ISSUER: vercel.issuer,
-  };
+  return withBuildAccess(
+    {
+      ...process.env,
+      ...validEnv,
+      // Under vitest's NODE_ENV=test eve swaps every authored model for its
+      // own bootstrap model, which does not report the tools.
+      NODE_ENV: "production",
+      TEST_ISSUER: vercel.issuer,
+    },
+    allowAnonymousAccess,
+  );
 }
 
 /**
@@ -112,7 +134,7 @@ function deploy(input: {
 }): Promise<ScratchApp> {
   return deployScratchApp({
     name: "caller-tools",
-    files: scratchFiles(),
+    files: scratchFiles({ adamsAgent: input.built === input.started }),
     built: environment(input.built),
     started: environment(input.started),
   });
@@ -134,6 +156,16 @@ function caller(host: string, sub?: string) {
       ? { auth: { bearer: vercel.idToken({ aud: clientId, sub }) } }
       : {}),
   });
+}
+
+/** A send refused because the session is not active to this caller, and no other error. */
+async function expectNotActive(sent: Promise<unknown>) {
+  const error = await sent.then(
+    () => undefined,
+    (failure: unknown) => failure,
+  );
+  expect(SessionNotActiveError.is(error)).toBe(true);
+  expect((error as SessionNotActiveError).code).toBe("session_not_active");
 }
 
 /** The tools eve offered the model on one turn, as the mock model reports. */
@@ -194,11 +226,10 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     60_000,
   );
 
-  // eve does not enforce session ownership, so a caller is judged turn by
-  // turn: knowing a signed-in user's session id earns an anonymous caller
-  // nothing, and signing in mid-session is enough to get the tools. That
-  // holds on a session that has not started a task, as none here does.
-  it("decides again on every turn, as the caller of a session changes", async () => {
+  // The session here is created by this test, so eve records its members
+  // and refuses a caller who is not one (eve's channel docs, "Session
+  // access"). Each member's turn is still judged for the caller who sends it.
+  it("offers each member's turn the tools its caller may use, and refuses a non-member", async () => {
     const { session, delivery } = await caller(
       open.host,
       "user_1",
@@ -206,17 +237,15 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     expect(await offered(open, delivery)).toEqual(offeredWithBash);
 
     const anonymous = caller(open.host).sessions.attach(delivery.sessionId);
-    expect(await offered(open, await anonymous.send("hello again"))).toEqual(
-      [],
-    );
+    await expectNotActive(anonymous.send("hello again"));
 
     expect(await offered(open, await session.send("and again"))).toEqual(
       offeredWithBash,
     );
   }, 90_000);
 
-  it("offers the tools to a caller who signs in on an anonymous session", async () => {
-    const { delivery } = await caller(open.host).sessions.create({
+  it("refuses a caller who signs in on an anonymous session it is not a member of", async () => {
+    const { session, delivery } = await caller(open.host).sessions.create({
       message: "hello",
     });
     expect(await offered(open, delivery)).toEqual([]);
@@ -224,9 +253,9 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
     const signedIn = caller(open.host, "user_1").sessions.attach(
       delivery.sessionId,
     );
-    expect(await offered(open, await signedIn.send("hello again"))).toEqual(
-      offeredWithBash,
-    );
+    await expectNotActive(signedIn.send("hello again"));
+
+    expect(await offered(open, await session.send("and again"))).toEqual([]);
   }, 90_000);
 
   it("resolves every tool without an error", () => {
@@ -238,19 +267,19 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
   });
 });
 
-// agent/agent.ts and the per-caller tool files read ALLOW_ANONYMOUS_ACCESS
-// when the agent is built, and the tool files read it again when it starts,
-// through offeredToIdentifiedCallers (agent/lib/caller.ts). The
+// A build bundles the setting it was made with as a constant
+// (agent/lib/access-guard.ts), and the channel refuses every request when the
+// process starts with another value (refuseMismatchedAccess). The
 // dangerous disagreement is an agent built closed, with eve's default tools
-// compiled in, started open: anonymous callers are admitted. This pins what
-// eve does then, which is refuse every request, so an upgrade that started
-// serving such an agent would fail here rather than in production.
+// compiled in, started open: without the refusal, anonymous callers would be
+// admitted. These pin both directions for both callers, so an upgrade that
+// stopped refusing would fail here rather than in production.
 describe.each([
-  { built: "false", started: "true", detail: "to provide an execute function" },
-  { built: "true", started: "false", detail: "to be created by defineDynamic" },
+  { built: "false", started: "true" },
+  { built: "true", started: "false" },
 ] as const)(
   "an agent built with ALLOW_ANONYMOUS_ACCESS=$built and started with $started",
-  ({ built, started, detail }) => {
+  ({ built, started }) => {
     let mismatched: ScratchApp;
 
     beforeAll(async () => {
@@ -263,7 +292,7 @@ describe.each([
       ["an anonymous caller", undefined],
       ["a signed-in caller", "user_1"],
     ])(
-      "answers %s 500 and runs no turn",
+      "refuses %s with a 500 naming the mismatch, and starts no session",
       async (_, sub) => {
         const failure = await caller(mismatched.host, sub)
           .sessions.create({ message: "hello" })
@@ -274,8 +303,7 @@ describe.each([
 
         expect(failure).toBeInstanceOf(ClientError);
         expect((failure as ClientError).status).toBe(500);
-        expect(mismatched.log()).toContain(detail);
-        expect(mismatched.log()).toMatch(/from "tools\/\w+\.ts"/);
+        expect((failure as ClientError).code).toBe("access_setting_mismatch");
       },
       60_000,
     );

@@ -7,6 +7,7 @@ import {
   vercelOidc,
 } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
+import { refuseMismatchedAccess } from "#lib/access-guard";
 import { type Env, parseEnv } from "#lib/env";
 import { observeRateLimit } from "#lib/observed-auth";
 import { ensureTelemetry } from "#lib/telemetry";
@@ -45,11 +46,16 @@ function lastResort(env: Env): AuthFn<Request>[] {
 
 export default eveChannel({
   auth: [
+    // Refuses every caller when the build and this process disagree on the
+    // anonymous-access setting, so the agent's compiled tools never serve a
+    // caller the build did not intend. Before any other entry, so no turn runs.
+    refuseMismatchedAccess(env),
     // Gate, not an identity provider: throttles POSTs (one turn consumes one
     // rate-limit slot) and falls through to the authenticators below when
     // under the limit. Wrapped so a rejection leaves a log line and a metric
     // — it happens before any turn exists, so no trace records it.
-    // First in the list, so it also throttles the callers none() accepts.
+    // Right after the mismatch check, ahead of every sign-in entry, so it also
+    // throttles the callers none() accepts.
     observeRateLimit(
       createRateLimitAuth({
         limiter: Ratelimit.slidingWindow(20, "1 m"),

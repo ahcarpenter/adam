@@ -153,8 +153,8 @@ npx eve remote connect --url https://adam-umber.vercel.app
   minutes; and the whole Vitest suite at 95% project and patch coverage through Codecov
   after every push to main, recorded per commit. See
   [How CI checks a change](CONTRIBUTING.md#how-ci-checks-a-change).
-- **Dependency automation** - Renovate, with the OpenTelemetry packages held on the
-  SDK 2 line that eve 1.5 bundles.
+- **Dependency automation** - Renovate, with the OpenTelemetry packages updated
+  together.
 - **Evals** - deterministic eval suites under `evals/`, reporting to their own
   Braintrust project.
 

@@ -338,6 +338,13 @@ or puts its own auth provider in the list.
 every caller without a credential, and builds the agent without eve's default tools,
 so an anonymous caller is offered none of them. It exists for a public chat demo
 deployment.
+
+The build records the value it was made with. A process started with the other value
+refuses every request to the routes that use the channel's auth list with a `500` and
+the code `access_setting_mismatch`, before any session starts or turn runs, so a
+redeploy that reuses a build cannot serve tools that build did not intend. Routes that
+skip that list, such as eve's public health check and its token-checked callback and
+webhook routes, are not refused by it.
 Set it on the deployment, not in the repository, and leave it out of the Deploy
 button: a fork should have to choose it.
 
@@ -362,19 +369,22 @@ Before turning it on:
   identified caller includes anyone your app lets sign in: read
   [What a signed-in caller can use](#what-a-signed-in-caller-can-use). The rule is
   one function, `identifiedCaller` in `agent/lib/caller.ts`, and it judges the caller
-  of the turn, not of the session: an anonymous follow-up on a signed-in user's
-  session gets none of the five. `web_search` and the sub-agent do not come back for
+  of the turn, not of the session: on a session that predates recorded members, an
+  anonymous follow-up on a signed-in user's session gets none of the five. eve refuses
+  that follow-up on a session created since, before any turn runs. `web_search` and the sub-agent do not come back for
   anyone, because eve fixes those when the agent is built and cannot decide them per
   caller. eve's task tools, `eve__task_wait` and `eve__task_cancel`, come with the
   shell: `bash` hands a command still running after two minutes to a background task,
   unless the call set a `timeout` of 120 seconds or less, which stops the command
   instead, and the task tools wait for or stop that task. eve offers them on every turn
   whose caller gets `bash`, and on every later turn of a session that has started a
-  task, whoever its caller is. So an anonymous follow-up on a session where a signed-in
-  user started a background command is offered those two tools, though still no shell,
+  task, whoever its caller is. So on a session that predates recorded members, an anonymous
+  follow-up on a session where a signed-in user started a background command is offered those two tools, though still no shell,
   files or web fetch. It cannot stop that command: eve holds a message from another
   caller until the running turn ends, and a turn does not end while its tasks work, so
-  the follow-up finds no task to wait for or stop.
+  the follow-up finds no task to wait for or stop. On a session the test suite creates
+  fresh, eve records its members and refuses that caller instead. Callers who
+  authenticate as the same principal, such as every anonymous caller, share sessions.
   To give signed-in callers every default tool, run a
   deployment with this setting off. With it off, nothing changes: the five files export eve's own tool, and
   the agent has every default tool, as before. `agent/caller-tools.test.ts` runs a
@@ -389,17 +399,28 @@ Before turning it on:
   setting on every document in it is readable by anyone. Put only public material
   in it.
 - **Set it for the build as well as the running process.** The auth list is read
-  when the agent starts, the tool set when `eve build` or `eve dev` compiles it. On
+  when the agent starts, the tool set when `pnpm build` or `pnpm dev` compiles it. On
   Vercel both read the same project variable, and changing it takes a redeploy. If
   you build and start in separate steps elsewhere, give both the same value. An
   agent built with one value and started with the other does not serve: every
-  request gets a `500`, and the log names one of the five tool files,
-  because what the file exports no longer matches what was compiled. That includes
-  the dangerous case, an agent built with `false`, default tools compiled in, and
-  started with `true`.
-- **The rate limit is 20 messages a minute per address.** The limiter is the first
-  entry in the auth list, so it applies to anonymous callers before `none()` accepts
-  them, and the 21st message inside a minute gets a `403`. It counts `POST`s, so one
+  request to a route that uses the channel's auth list gets a `500` with the code
+  `access_setting_mismatch`.
+  That includes the dangerous case, an agent built with `false`, default tools compiled
+  in, and started with `true`.
+- **Builds that run at once keep their own setting.** `pnpm build`, `pnpm dev` and
+  `pnpm eval` read the setting once, when they start, and builds take turns for that
+  read only. Each then gives its build that value as a constant, through a condition
+  in [`package.json`](../package.json)'s `imports`, so a change to `.env.local`
+  afterwards does not reach it. Restart `pnpm dev` after changing the setting. Running
+  `eve build`, `eve dev`, `eve eval` or `eve info` yourself passes no condition, so
+  with the setting `true` it stops with an error; [`vercel.json`](../vercel.json) has Vercel
+  run `pnpm build` for the same reason. A build that was killed during the read leaves
+  `.eve/build.lock`; the next build says to delete it. Only the setting is per build:
+  builds in one folder still share `.output`, and the one that finishes last leaves
+  its output there.
+- **The rate limit is 20 messages a minute per address.** The limiter follows the
+  mismatch check and comes before the sign-in entries, so it applies to anonymous callers
+  before `none()` accepts them, and the 21st message inside a minute gets a `403`. It counts `POST`s, so one
   turn costs one slot, and it keys on the `x-forwarded-for` header. Vercel
   overwrites that header itself; on another host, make sure your proxy does, because
   a caller who can send their own picks their own bucket.

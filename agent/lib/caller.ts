@@ -8,9 +8,10 @@ import { parseEnv } from "#lib/env";
  *
  * The caller of the active turn decides, with the session's initiator
  * standing in when a turn has no caller of its own. An anonymous follow-up
- * on a session a named user started is therefore not that user: eve does not
- * enforce session ownership, so knowing a session id must not be enough to
- * act as its initiator.
+ * on a session a named user started is therefore not that user, and knowing
+ * a session id must not be enough to act as its initiator. Session admission
+ * is eve's separate check: it decides who may send into a session at all,
+ * and every turn it admits still has its tools decided by this rule.
  *
  * The tools a caller is offered on a deployment open to anonymous callers
  * (offeredToIdentifiedCallers, below) go through this one rule. Memory does
@@ -36,8 +37,9 @@ export function identifiedCaller(
  *
  * It reads ALLOW_ANONYMOUS_ACCESS when the tool file loads, which is both
  * when the agent is built and when it starts. That value must match the one
- * agent/agent.ts was built with, and eve refuses every request when it does
- * not (agent/caller-tools.test.ts).
+ * agent/agent.ts was built with. The channel refuses every request when it
+ * does not (refuseMismatchedAccess, agent/lib/access-guard.ts), and
+ * agent/caller-tools.test.ts pins that.
  */
 export function offeredToIdentifiedCallers<Tool extends DynamicToolEntry>(
   tool: Tool,

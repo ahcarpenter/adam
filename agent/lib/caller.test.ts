@@ -54,8 +54,9 @@ describe("identifiedCaller", () => {
       ).toBeNull();
     });
 
-    // eve does not enforce session ownership: knowing a session id must not
-    // be enough to act as the user who started it.
+    // On a session that predates recorded members, eve does not enforce
+    // ownership: knowing a session id must not be enough to act as the user
+    // who started it.
     it("for an anonymous follow-up on a named user's session", () => {
       expect(
         identifiedCaller({ current: anonymous, initiator: user }),

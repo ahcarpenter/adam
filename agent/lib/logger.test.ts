@@ -1,4 +1,4 @@
-import { logs } from "@opentelemetry/api-logs";
+import { logs } from "@opentelemetry/api";
 import { OpenTelemetryTransportV3 } from "@opentelemetry/winston-transport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import winston from "winston";
@@ -115,9 +115,7 @@ describe("ensureLogger", () => {
     loggerProvider.mockClear();
     // Keeps the process-global logger provider out of the test run while
     // still observing that ensureLogger registers one.
-    vi.spyOn(logs, "setGlobalLoggerProvider").mockImplementation(
-      (provider) => provider,
-    );
+    vi.spyOn(logs, "setGlobalLoggerProvider").mockReturnValue(true);
   });
 
   afterEach(() => {
@@ -204,11 +202,10 @@ describe("ensureLogger", () => {
     expect(process.listenerCount("beforeExit")).toBe(before + 1);
   });
 
-  // eve can load this module twice in one process: `eve build` evaluates it
-  // to compile the agent, then loads it again in a shared bundle to prepare
-  // the sandbox, with its own copy of winston. The OTel logs API takes one
-  // provider per process and logs an error for a second, so each copy
-  // configures its winston and only the first registers a provider.
+  // eve can evaluate this module twice in one process: `eve build` evaluates
+  // it to compile the agent, then loads it again to prepare the sandbox. Each
+  // evaluation runs ensureLogger, but the OTel logs API takes one provider per
+  // process and logs an error for a second, so only the first registers it.
   it("registers one provider per process when the module is loaded twice", async () => {
     for (const [key, value] of Object.entries(validEnv)) vi.stubEnv(key, value);
     winston.configure({ transports: [] });
@@ -223,6 +220,31 @@ describe("ensureLogger", () => {
     expect(loggerProvider).toHaveBeenCalledTimes(1);
     expect(defaultTransports()).toHaveLength(2);
     expect(defaultTransports()[1]).toBeInstanceOf(OpenTelemetryTransportV3);
+  });
+
+  // The winston bridge looks its logger up on a process-global logs API, so
+  // the provider has to be registered on that same global: registered on any
+  // other one, every record is silently dropped before it reaches the exporter.
+  it("delivers winston records to the provider it registers", () => {
+    for (const [key, value] of Object.entries(validEnv)) vi.stubEnv(key, value);
+    const emit = vi.fn();
+    loggerProvider.mockImplementationOnce(function (this: {
+      getLogger: () => { emit: typeof emit };
+    }) {
+      this.getLogger = () => ({ emit });
+    });
+    vi.mocked(logs.setGlobalLoggerProvider).mockRestore();
+    winston.configure({ transports: [] });
+    try {
+      ensureLogger();
+      winston.info("reaches the exporter");
+    } finally {
+      logs.disable();
+    }
+
+    expect(emit).toHaveBeenCalledWith(
+      expect.objectContaining({ body: "reaches the exporter" }),
+    );
   });
 
   it("throws on an incomplete environment", () => {
