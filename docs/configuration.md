@@ -412,8 +412,8 @@ Before turning it on:
   read only. Each then gives its build that value as a constant, through a condition
   in [`package.json`](../package.json)'s `imports`, so a change to `.env.local`
   afterwards does not reach it. Restart `pnpm dev` after changing the setting. Running
-  `eve build`, `eve dev` or `eve eval` yourself passes no condition, so with the
-  setting `true` it stops with an error; [`vercel.json`](../vercel.json) has Vercel
+  `eve build`, `eve dev`, `eve eval` or `eve info` yourself passes no condition, so
+  with the setting `true` it stops with an error; [`vercel.json`](../vercel.json) has Vercel
   run `pnpm build` for the same reason. A build that was killed during the read leaves
   `.eve/build.lock`; the next build says to delete it. Only the setting is per build:
   builds in one folder still share `.output`, and the one that finishes last leaves

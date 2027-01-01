@@ -13,21 +13,25 @@ const eve = join(
   "bin/eve.js",
 );
 
-// A Ctrl-C reaches eve too; wait for it to stop.
-process.on("SIGINT", () => {});
-
 try {
   const env = await eveEnvironment({
     projectRoot: process.cwd(),
     env: process.env,
   });
   process.exitCode = await new Promise<number>((done, fail) => {
-    spawn(process.execPath, [eve, ...process.argv.slice(2)], {
+    const child = spawn(process.execPath, [eve, ...process.argv.slice(2)], {
       env,
       stdio: "inherit",
     })
       .on("error", fail)
       .on("exit", (code) => done(code ?? 1));
+    // A Ctrl-C reaches eve too; wait for it to stop. A stop sent to this
+    // script alone, such as by a process manager, is passed on to it. Until
+    // here, while waiting for the lock, either one ends the script.
+    process.on("SIGINT", () => {});
+    for (const signal of ["SIGTERM", "SIGHUP"] as const) {
+      process.on(signal, () => child.kill(signal));
+    }
   });
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

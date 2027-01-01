@@ -22,12 +22,12 @@ export function assertBuildAccess(
 // Throws before any other auth entry runs, for every caller and every route
 // that needs one, so no session is created or turn run when this process was
 // started with another value than the one it was built with.
-export function refuseMismatchedAccess(
-  env: { readonly ALLOW_ANONYMOUS_ACCESS: boolean },
-  built: boolean = BUILT_ALLOW_ANONYMOUS_ACCESS,
-): AuthFn<Request> {
+export function refuseMismatchedAccess(env: {
+  readonly ALLOW_ANONYMOUS_ACCESS: boolean;
+}): AuthFn<Request> {
   return () => {
-    if (env.ALLOW_ANONYMOUS_ACCESS === built) return null;
+    if (env.ALLOW_ANONYMOUS_ACCESS === BUILT_ALLOW_ANONYMOUS_ACCESS)
+      return null;
     throw new HttpError(500, {
       code: "access_setting_mismatch",
       message:
