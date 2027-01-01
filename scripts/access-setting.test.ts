@@ -26,11 +26,15 @@ function project(): string {
   return root;
 }
 
-// Takes the lock as another build would, and answers its release.
-function holdLock(root: string, pid = process.pid): () => void {
+// Takes the lock as another build would, and answers its release. A null pid
+// is the moment before that build has named itself.
+function holdLock(
+  root: string,
+  pid: number | "" | null = process.pid,
+): () => void {
   const lock = join(root, ".eve", "build.lock");
   mkdirSync(lock, { recursive: true });
-  writeFileSync(join(lock, "pid"), String(pid));
+  if (pid !== null) writeFileSync(join(lock, "pid"), String(pid));
   return () => rmSync(lock, { recursive: true });
 }
 
@@ -52,6 +56,11 @@ describe("eveEnvironment", () => {
         const root = project();
         const other = first === "true" ? "false" : "true";
         const having = sources.filter((_, i) => present & (1 << i));
+        // A file without the setting is read past, like a missing one.
+        if (first === "true") {
+          for (const name of FILES)
+            writeFileSync(join(root, name), "OTHER=1\n");
+        }
         const env: NodeJS.ProcessEnv = { NODE_OPTIONS: "--no-warnings" };
         for (const [i, source] of having.entries()) {
           const value = i === 0 ? first : other;
@@ -92,9 +101,11 @@ describe("eveEnvironment", () => {
   });
 
   it.each([
-    [NO_PROCESS, 60_000, /no longer running/],
-    [process.pid, 0, /Timed out/],
-  ])("refuses a lock held by process %s", async (pid, lockWaitMs, error) => {
+    ["a build that is gone", NO_PROCESS, 60_000, /no longer running/],
+    ["a running build", process.pid, 0, /Timed out/],
+    ["a build yet to name itself", null, 0, /Timed out/],
+    ["a build midway through naming itself", "" as const, 0, /Timed out/],
+  ])("refuses a lock held by %s", async (_, pid, lockWaitMs, error) => {
     const root = project();
     holdLock(root, pid);
 
@@ -102,4 +113,17 @@ describe("eveEnvironment", () => {
       eveEnvironment({ projectRoot: root, env: {}, lockWaitMs }),
     ).rejects.toThrow(error);
   });
+
+  // Windows and root both write into a directory whatever its mode says.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "passes on why it could not take the lock",
+    async () => {
+      const root = project();
+      mkdirSync(join(root, ".eve"), { mode: 0o500 });
+
+      await expect(
+        eveEnvironment({ projectRoot: root, env: {} }),
+      ).rejects.toThrow("EACCES");
+    },
+  );
 });
