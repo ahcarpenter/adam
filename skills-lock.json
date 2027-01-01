@@ -1,5 +1,55 @@
 {
   "skills": {
+    "ai-gateway": {
+      "commit": "74e3ab1de83165a5d2e2b87c9dcd84bf1837ada9",
+      "computedHash": "126decb5198c6c7e1a94605e92eb9e20d09e81ae5a77b6d6ac59b1f95fbf10f0",
+      "skillPath": "skills/ai-gateway/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
+    },
+    "exploring-llm-traces": {
+      "computedHash": "ce5f2979efeb870d02d8ae47efe894cb9224912c5b124f60a724180aeff7861e",
+      "skillPath": "exploring-llm-traces/SKILL.md",
+      "source": "https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip",
+      "sourceType": "download",
+      "sourceUrl": "https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip"
+    },
+    "investigating-error-issue": {
+      "computedHash": "4ab2374b57c67cfc1e95bc87701fd41d6bda9b726c322b6f7a64c101d7522e4f",
+      "skillPath": "investigating-error-issue/SKILL.md",
+      "source": "https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip",
+      "sourceType": "download",
+      "sourceUrl": "https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip"
+    },
+    "investigating-logs": {
+      "computedHash": "06cea5a9ea46d89e49aafb9c7ab58b9d3970ce9090901a1393b32ab4058d335f",
+      "skillPath": "investigating-logs/SKILL.md",
+      "source": "https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip",
+      "sourceType": "download",
+      "sourceUrl": "https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip"
+    },
+    "querying-posthog-data": {
+      "computedHash": "5de4e5c179b507d533cf94513d7b9601a07d9a407ab41f581ecdafb4a7a1cb7e",
+      "skillPath": "querying-posthog-data/SKILL.md",
+      "source": "https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip",
+      "sourceType": "download",
+      "sourceUrl": "https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip"
+    },
+    "upstash": {
+      "commit": "79aa398285f0f00be181686dc0259eca3385a98e",
+      "computedHash": "a849dea196b53d11d9b4247fd189c87577428580c6369d5a7769ac1084f5d692",
+      "ref": "79aa398285f0f00be181686dc0259eca3385a98e",
+      "skillPath": "skills/upstash/SKILL.md",
+      "source": "upstash/skills",
+      "sourceType": "github"
+    },
+    "vercel-functions": {
+      "commit": "74e3ab1de83165a5d2e2b87c9dcd84bf1837ada9",
+      "computedHash": "0b635dbef513d2b32e370653c4b3bab43d1a4087db77d9c7aaeaa12f18d57f81",
+      "skillPath": "skills/vercel-functions/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
+    },
     "writing-guidelines": {
       "computedHash": "fe1390adbe2f7ba68d5fb85d3b14a1d55e71ce04cff5c175245c550d1c3a6f7e",
       "skillPath": "skills/writing-guidelines/SKILL.md",

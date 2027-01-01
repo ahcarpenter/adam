@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-009](009-vendor-the-skills-for-the-services-adam-uses.md)
 
 ## Date
 
