@@ -135,11 +135,11 @@ so it applies in this repository only, not across your other projects. Skills li
 so Claude Code sees the same files. Git must check the link out as a symlink: on Windows,
 enable symlinks (Developer Mode) and clone with `git clone -c core.symlinks=true <url>`.
 
-| What        | Where                                                                       | From                                                                      |
-| ----------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| MCP servers | [`.mcp.json`](.mcp.json), [`.codex/config.toml`](.codex/config.toml)        | Vercel, Braintrust, PostHog                                               |
-| Plugin      | [`.claude/settings.json`](.claude/settings.json)                            | [`vercel/vercel-plugin`](https://github.com/vercel/vercel-plugin)         |
-| Skills      | [`.agents/skills/`](.agents/skills), [`skills-lock.json`](skills-lock.json) | [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills) |
+| What        | Where                                                                       | From                                                              |
+| ----------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| MCP servers | [`.mcp.json`](.mcp.json), [`.codex/config.toml`](.codex/config.toml)        | Vercel, Braintrust, PostHog                                       |
+| Plugin      | [`.claude/settings.json`](.claude/settings.json)                            | [`vercel/vercel-plugin`](https://github.com/vercel/vercel-plugin) |
+| Skills      | [`.agents/skills/`](.agents/skills), [`skills-lock.json`](skills-lock.json) | PostHog, Vercel and Upstash: see [Agent skills](#agent-skills)    |
 
 None of it ships in the deployed agent: eve loads skills from `agent/skills/` only, and
 nothing here is placed there.
@@ -245,42 +245,62 @@ injects Vercel context at session start because it detects an eve project.
   `npx plugins add vercel/vercel-plugin`, which installs to your user profile, not to
   the repository.
 
-#### Vercel agent skills
+#### Agent skills
 
-`.agents/skills/` vendors one skill from
-[`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills). Claude Code
-(through the `.claude/skills` link) and Codex load it on demand, with nothing to install.
+`.agents/skills/` vendors these skills. Claude Code (through the `.claude/skills` link)
+and Codex load them on demand, with nothing to install.
 
-| Skill                | Use it to                                               |
-| -------------------- | ------------------------------------------------------- |
-| `writing-guidelines` | Review docs and prose against Vercel's writing handbook |
+| Skill                       | From                                                                           | Use it to                                                 |
+| --------------------------- | ------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| `querying-posthog-data`     | [PostHog](https://github.com/PostHog/posthog/releases/tag/agent-skills-latest) | Query events, logs, errors and LLM traces                 |
+| `exploring-llm-traces`      | PostHog                                                                        | See what the model did in one conversation                |
+| `investigating-logs`        | PostHog                                                                        | Explain an error spike or a bad release                   |
+| `investigating-error-issue` | PostHog                                                                        | Work through one error tracking issue                     |
+| `ai-gateway`                | [`vercel/vercel-plugin`](https://github.com/vercel/vercel-plugin)              | Change the model, routing or budget on AI Gateway         |
+| `vercel-functions`          | `vercel/vercel-plugin`                                                         | Configure and debug server code on Vercel                 |
+| `upstash`                   | [`upstash/skills`](https://github.com/upstash/skills)                          | Work with Redis, rate limits and Upstash's other products |
+| `writing-guidelines`        | [`vercel-labs/agent-skills`](https://github.com/vercel-labs/agent-skills)      | Review docs and prose against Vercel's writing handbook   |
 
-- **Why only `writing-guidelines`:** the Vercel MCP server and plugin already deploy,
-  and `vercel-optimize` stops by default on eve, an unsupported framework for it, and offers
-  only a limited platform and scanner audit. The
-  rest of that repository targets React, React Native, or web UI, which a headless
-  agent has none of, or, in the case of `vercel-cli-with-tokens`, has an agent read a
-  token out of `.env` files.
+- **Why these:** they cover the services adam uses.
+  [ADR-009](docs/decisions/009-vendor-the-skills-for-the-services-adam-uses.md) records
+  the choice.
+- **They need the service:** the PostHog skills call the tools of the
+  [`posthog`](#posthog) server, so sign in to it first.
 - **Do not edit them:** they are copied from upstream as-is, which is why Biome and
   Prettier skip `.agents/skills/`. [`skills-lock.json`](skills-lock.json) records each
-  skill's source and content hash.
-- **Refresh them by name, for a named agent:** run the command below and commit the
-  result together with the lock file. The installer writes through the `.claude/skills`
-  link into `.agents/skills/`, keeps the link, and leaves `agent/skills/` alone.
+  skill's source and content hash, and [`.agents/NOTICE.md`](.agents/NOTICE.md) their
+  licenses.
+- **Refresh them by name, for a named agent:** run the command for the source you want
+  and commit the result together with the lock file. The installer writes through the
+  `.claude/skills` link into `.agents/skills/`, keeps the link, and leaves
+  `agent/skills/` alone.
 
   ```sh
+  npx skills add https://github.com/PostHog/posthog/releases/download/agent-skills-latest/skills.zip \
+    --skill querying-posthog-data exploring-llm-traces investigating-logs investigating-error-issue \
+    --agent claude-code --yes
+  npx skills add vercel/vercel-plugin \
+    --skill ai-gateway vercel-functions \
+    --agent claude-code --yes
+  npx skills add upstash/skills \
+    --skill upstash \
+    --agent claude-code --yes
   npx skills add vercel-labs/agent-skills \
     --skill writing-guidelines \
     --agent claude-code --yes
   ```
 
-  `--skill '*'` would bring back every skill in that repository. This is an eve
-  project, so without `--agent` the installer targets eve and writes into
-  `agent/skills/`, which would ship the skills inside the deployed agent.
-  `npx skills update` does exactly that, because it takes no agent: do not use it here.
+  `--skill '*'` would bring back every skill in a source. This is an eve project, so
+  without `--agent` the installer targets eve and writes into `agent/skills/`, which
+  would ship the skills inside the deployed agent. `npx skills update` does exactly that,
+  because it takes no agent: do not use it here.
 
 - **Skills run with your agent's permissions:** read one before relying on it.
-  `writing-guidelines` fetches its rules from GitHub each time it runs.
+  `exploring-llm-traces` carries Python scripts, `upstash` includes commands that
+  install Upstash's CLI and set it up for your agents, and `writing-guidelines` fetches
+  its rules from GitHub each time it runs.
+- **Seen twice with the Vercel plugin:** it has its own `ai-gateway` and
+  `vercel-functions`, listed as `vercel:ai-gateway` and `vercel:vercel-functions`.
 - The `skills` installer sends anonymous usage telemetry unless `DISABLE_TELEMETRY=1`
   or `DO_NOT_TRACK=1` is set.
 
