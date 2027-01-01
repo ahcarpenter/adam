@@ -224,13 +224,15 @@ error tracking, and manage insights and feature flags.
 ##### `upstash`
 
 Upstash's [MCP server](https://upstash.com/docs/agent-resources/mcp), at
-`https://mcp.upstash.com/mcp`. It reads and writes the Upstash account you sign in to,
-which is where adam keeps its memory, documents and chat history: an agent can inspect
-databases, run Redis commands, and create, change or delete resources.
+`https://mcp.upstash.com/mcp`. It reads and writes the Upstash account you sign in to: an
+agent can inspect databases, run Redis commands, and create, change or delete resources.
 
 - When you sign in, you choose your personal account or a team, and whether the
   connection is read-only. Choose read-only to stop an agent changing your data or your
   plan.
+- It lists only what the account or team you choose owns, so a store made by the Deploy
+  button or the Vercel Marketplace may not appear. Manage that one from the Vercel
+  dashboard.
 
 #### Vercel plugin
 
