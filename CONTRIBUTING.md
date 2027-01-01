@@ -146,8 +146,8 @@ nothing here is placed there.
 
 #### MCP servers
 
-`.mcp.json` registers the hosted MCP server of every provider that can sign in through
-the browser: `vercel`, `braintrust`, and `posthog`.
+`.mcp.json` registers three hosted MCP servers that sign in through the browser:
+`vercel`, `braintrust`, and `posthog`.
 
 Codex reads the same three servers from `.codex/config.toml`, which you keep in step with
 `.mcp.json` by hand. Codex loads a project's `.codex/config.toml` only after you trust the
@@ -164,9 +164,11 @@ project, so until you do, `codex mcp list` omits these servers. Once trusted, si
   your shell. `/mcp` then lists it as connected, and it acts with the permissions of
   the account you signed in with.
 - **No keys in `.mcp.json`:** a server that needs a key or token does not belong in a
-  committed file. That is why Upstash's MCP server is absent, although adam uses
-  Upstash: it authenticates with an API key. Add a server like that to your own config
-  with `claude mcp add --scope local`, which stores it in `~/.claude.json`.
+  committed file. Add a server like that to your own config with
+  `claude mcp add --scope local`, which stores it in `~/.claude.json`.
+- **Upstash is not registered here:** adam uses Upstash, and Upstash's hosted MCP server
+  signs in through the browser too. To add it for yourself in this project, run
+  `claude mcp add --scope local --transport http upstash https://mcp.upstash.com/mcp`.
 - **Generic endpoints:** each URL is the provider's generic one because this is a
   template: a URL tied to one team, project, or region would tie every fork to it. Keep
   a scoped URL in your own config the same way. A local entry with the same name takes
