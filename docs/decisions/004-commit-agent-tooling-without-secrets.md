@@ -2,7 +2,9 @@
 
 ## Status
 
-Superseded by [ADR-006](006-keep-agent-skills-in-a-shared-folder.md)
+Superseded by [ADR-006](006-keep-agent-skills-in-a-shared-folder.md). Its bullet leaving
+Upstash's MCP server out of the repository is superseded by
+[ADR-010](010-register-upstashs-mcp-server.md).
 
 ## Date
 

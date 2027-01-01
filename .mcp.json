@@ -11,6 +11,10 @@
     "posthog": {
       "type": "http",
       "url": "https://mcp.posthog.com/mcp"
+    },
+    "upstash": {
+      "type": "http",
+      "url": "https://mcp.upstash.com/mcp"
     }
   }
 }
