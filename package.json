@@ -3,13 +3,17 @@
   "version": "0.0.0",
   "type": "module",
   "imports": {
+    "#build-access": {
+      "adam-anonymous": "./agent/lib/access-open.ts",
+      "default": "./agent/lib/access-closed.ts"
+    },
     "#*": "./agent/*.ts",
     "#scripts/*": "./scripts/*.ts"
   },
   "scripts": {
-    "build": "node scripts/build.ts",
-    "build:check": "UPSTASH_REDIS_REST_URL=https://ci.upstash.io UPSTASH_REDIS_REST_TOKEN=ci-token BRAINTRUST_API_KEY=ci-key POSTHOG_PROJECT_TOKEN=phc_ci node scripts/build.ts --skip-sandbox-prewarm",
-    "dev": "eve dev",
+    "build": "node scripts/eve.ts build",
+    "build:check": "UPSTASH_REDIS_REST_URL=https://ci.upstash.io UPSTASH_REDIS_REST_TOKEN=ci-token BRAINTRUST_API_KEY=ci-key POSTHOG_PROJECT_TOKEN=phc_ci node scripts/eve.ts build --skip-sandbox-prewarm",
+    "dev": "node scripts/eve.ts dev",
     "start": "eve start",
     "typecheck": "tsc",
     "lint": "biome lint --write .",
@@ -21,7 +25,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:affected": "node scripts/ci.ts affected-tests",
-    "eval": "eve eval",
+    "eval": "node scripts/eve.ts eval",
     "connect": "node scripts/connect.ts",
     "knip": "knip",
     "check": "pnpm check:rules && pnpm test:coverage",

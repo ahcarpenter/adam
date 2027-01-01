@@ -399,7 +399,7 @@ Before turning it on:
   setting on every document in it is readable by anyone. Put only public material
   in it.
 - **Set it for the build as well as the running process.** The auth list is read
-  when the agent starts, the tool set when `eve build` or `eve dev` compiles it. On
+  when the agent starts, the tool set when `pnpm build` or `pnpm dev` compiles it. On
   Vercel both read the same project variable, and changing it takes a redeploy. If
   you build and start in separate steps elsewhere, give both the same value. An
   agent built with one value and started with the other does not serve: every
@@ -407,14 +407,17 @@ Before turning it on:
   `access_setting_mismatch`.
   That includes the dangerous case, an agent built with `false`, default tools compiled
   in, and started with `true`.
-- **Builds that run at once keep their own setting.** `pnpm build` reads the setting
-  when it starts and compiles from its own copy of the project under `.eve/`, so
-  another build, a dev server or a commit check cannot change it. Builds take turns
-  only to make that copy, then compile side by side, and the one that finishes last
-  leaves its output in `.output`. Running `eve build` yourself skips the copy: run one
-  at a time in a folder, and not beside `eve dev` with another setting. A build that
-  was killed while copying leaves `.eve/build.lock`; the next build says to delete it.
-  On Vercel each build already has its own machine.
+- **Builds that run at once keep their own setting.** `pnpm build`, `pnpm dev` and
+  `pnpm eval` read the setting once, when they start, and builds take turns for that
+  read only. Each then gives its build that value as a constant, through a condition
+  in [`package.json`](../package.json)'s `imports`, so a change to `.env.local`
+  afterwards does not reach it. Restart `pnpm dev` after changing the setting. Running
+  `eve build`, `eve dev` or `eve eval` yourself passes no condition, so with the
+  setting `true` it stops with an error; [`vercel.json`](../vercel.json) has Vercel
+  run `pnpm build` for the same reason. A build that was killed during the read leaves
+  `.eve/build.lock`; the next build says to delete it. Only the setting is per build:
+  builds in one folder still share `.output`, and the one that finishes last leaves
+  its output there.
 - **The rate limit is 20 messages a minute per address.** The limiter follows the
   mismatch check and comes before the sign-in entries, so it applies to anonymous callers
   before `none()` accepts them, and the 21st message inside a minute gets a `403`. It counts `POST`s, so one

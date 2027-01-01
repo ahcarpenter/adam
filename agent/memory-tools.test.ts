@@ -12,6 +12,7 @@ import {
 } from "#lib/scratch-app.fixtures";
 import { createUpstash } from "#lib/upstash.fixtures";
 import { startIssuer } from "#lib/vercel-sign-in.fixtures";
+import { withBuildAccess } from "#scripts/access-setting";
 
 // Memory is an eve memory slot, so what a caller is offered and what a turn
 // recalls are decided inside eve, per caller, before every model call. No
@@ -98,16 +99,18 @@ beforeAll(async () => {
   vercel = await startIssuer();
   upstash = createUpstash();
   database = await upstash.listen();
-  const environment = {
-    ...process.env,
-    ...validEnv,
-    UPSTASH_REDIS_REST_URL: database.url,
-    // Under vitest's NODE_ENV=test eve swaps every authored model for its
-    // own bootstrap model, which makes no tool calls.
-    NODE_ENV: "production",
-    ALLOW_ANONYMOUS_ACCESS: "true",
-    TEST_ISSUER: vercel.issuer,
-  };
+  const environment = withBuildAccess(
+    {
+      ...process.env,
+      ...validEnv,
+      UPSTASH_REDIS_REST_URL: database.url,
+      // Under vitest's NODE_ENV=test eve swaps every authored model for its
+      // own bootstrap model, which makes no tool calls.
+      NODE_ENV: "production",
+      TEST_ISSUER: vercel.issuer,
+    },
+    "true",
+  );
   app = await deployScratchApp({
     name: "memory-tools",
     files: scratchFiles(),

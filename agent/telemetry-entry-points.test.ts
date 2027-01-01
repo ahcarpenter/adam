@@ -43,6 +43,16 @@ describe("every entry point bootstraps telemetry", () => {
     ensureTelemetry.mockClear();
   });
 
+  // eve 1.11's dev server imports every file in instrumentation/, test files
+  // included, and stops on the import of vitest.
+  it("keeps test files out of instrumentation/", () => {
+    expect(
+      readdirSync(join(agentRoot, "instrumentation")).filter((file) =>
+        /\.(test|spec)\./.test(file),
+      ),
+    ).toEqual([]);
+  });
+
   it("finds the entry points", () => {
     expect(entryPoints()).toEqual(
       expect.arrayContaining([

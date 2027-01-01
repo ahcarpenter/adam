@@ -38,7 +38,7 @@ export function identifiedCaller(
  * It reads ALLOW_ANONYMOUS_ACCESS when the tool file loads, which is both
  * when the agent is built and when it starts. That value must match the one
  * agent/agent.ts was built with. The channel refuses every request when it
- * does not (refuseMismatchedAccess, agent/lib/access-stamp.ts), and
+ * does not (refuseMismatchedAccess, agent/lib/access-guard.ts), and
  * agent/caller-tools.test.ts pins that.
  */
 export function offeredToIdentifiedCallers<Tool extends DynamicToolEntry>(

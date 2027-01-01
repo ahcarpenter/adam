@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { beforeAll, describe, expect, it } from "vitest";
 import { validEnv } from "#lib/env.fixtures";
+import { withBuildAccess } from "#scripts/access-setting";
 
 const run = promisify(execFile);
 
@@ -24,14 +25,15 @@ type Setting = "true" | "false" | undefined;
  * list; agent/caller-tools.test.ts covers those.
  */
 async function resolvedTools(setting: Setting): Promise<string[]> {
-  const env: NodeJS.ProcessEnv = { ...process.env, ...validEnv };
+  let env: NodeJS.ProcessEnv = { ...process.env, ...validEnv };
   delete env.ALLOW_ANONYMOUS_ACCESS;
-  if (setting !== undefined) env.ALLOW_ANONYMOUS_ACCESS = setting;
-  const { stdout } = await run(process.execPath, [eve, "info", "--json"], {
-    cwd: appRoot,
-    env,
-  });
+  if (setting !== undefined) env = withBuildAccess(env, setting);
+  const { stdout } = await eveInfo(env);
   return (JSON.parse(stdout) as { tools: string[] }).tools;
+}
+
+function eveInfo(env: NodeJS.ProcessEnv) {
+  return run(process.execPath, [eve, "info", "--json"], { cwd: appRoot, env });
 }
 
 // Every tool eve adds to an agent that does not ask for it: the sandbox
@@ -56,6 +58,19 @@ describe("agent tool set", () => {
       tools.set(setting, await resolvedTools(setting));
     }
   }, 120_000);
+
+  // eve run directly passes no condition, so the build holds "false".
+  it("does not compile an open setting that its build constant disagrees with", async () => {
+    const env = {
+      ...process.env,
+      ...validEnv,
+      ALLOW_ANONYMOUS_ACCESS: "true",
+    };
+
+    await expect(eveInfo(env)).rejects.toThrow(
+      "eve was started for a build with it false",
+    );
+  }, 60_000);
 
   describe.each<Setting>([undefined, "false"])(
     "with ALLOW_ANONYMOUS_ACCESS=%s",

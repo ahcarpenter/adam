@@ -65,9 +65,9 @@ has no sandbox, and its first sandbox tool call fails asking you to start Docker
 rebuild. Run `pnpm build --skip-sandbox-prewarm` for a compile-only check, which is what
 CI runs. Do not deploy output built that way: it may not be able to start its sandbox.
 
-Off Vercel, `pnpm build` and `pnpm build:check` compile from a copy of the project under
-`.eve/build-copies/`, so builds that run at once do not share files
-([`scripts/isolated-build.ts`](scripts/isolated-build.ts)).
+Run eve through `pnpm build`, `pnpm dev` and `pnpm eval`, not `eve` directly: they hand
+the build its `ALLOW_ANONYMOUS_ACCESS` value
+([`scripts/access-setting.ts`](scripts/access-setting.ts)).
 
 See [docs/configuration.md](docs/configuration.md) for the environment variables and
 [docs/observability.md](docs/observability.md) for how the telemetry is wired.
@@ -293,7 +293,7 @@ injects Vercel context at session start because it detects an eve project.
 Coverage is gated at 95% for both the project and the patch, wherever the tests run:
 [How CI checks a change](#how-ci-checks-a-change) says how much of it a pull request
 checks. The unit-testable surface is `agent/lib/**` and `scripts/**`; the files that the
-eve runtime executes, and the entry points of `pnpm connect`, `pnpm build` and CI, are excluded from
+eve runtime executes, and the entry points of `pnpm connect`, of `pnpm build`, `pnpm dev` and `pnpm eval`, and of CI, are excluded from
 coverage in both [`vitest.config.ts`](vitest.config.ts), which lists them, and
 [`codecov.yml`](codecov.yml). If you add logic worth testing, put it in `agent/lib/` so
 it can be tested.

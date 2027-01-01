@@ -45,12 +45,12 @@ async function loadChannel(
   setting: Setting,
   environment: Environment = "production",
   appClientId?: string,
-  built: boolean | null = setting === "true",
+  built: boolean = setting === "true",
 ) {
   vi.resetModules();
-  // The channel reads the value the build recorded. A build writes that file,
-  // which a checkout does not have until one runs, so each case states it here.
-  vi.doMock("../lib/access-stamp.generated", () => ({
+  // The channel reads the constant its build bundled, which vitest does not
+  // choose by resolution condition, so each case states it here.
+  vi.doMock("#build-access", () => ({
     BUILT_ALLOW_ANONYMOUS_ACCESS: built,
   }));
   for (const [key, value] of Object.entries({

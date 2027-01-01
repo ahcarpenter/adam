@@ -72,11 +72,11 @@ vi.mock("eve/instrumentation/otel", async (importOriginal) => {
   };
 });
 
-const { default: declaration } = await import("./otel");
+const { default: declaration } = await import("./instrumentation/otel");
 const destinations = {
-  agentRuns: (await import("./agent-runs")).default,
-  posthog: (await import("./posthog")).default,
-  braintrust: (await import("./braintrust")).default,
+  agentRuns: (await import("./instrumentation/agent-runs")).default,
+  posthog: (await import("./instrumentation/posthog")).default,
+  braintrust: (await import("./instrumentation/braintrust")).default,
 };
 
 const environments = ["development", "preview", "production"] as const;

@@ -9,6 +9,7 @@ import {
   type ScratchApp,
 } from "#lib/scratch-app.fixtures";
 import { startIssuer } from "#lib/vercel-sign-in.fixtures";
+import { withBuildAccess } from "#scripts/access-setting";
 
 // Which tools a caller is offered is decided inside eve, before every model
 // call, from files eve compiles. So this runs eve itself, built and
@@ -48,8 +49,20 @@ const offeredWithBash = [
 
 let vercel: Awaited<ReturnType<typeof startIssuer>>;
 
-/** The scratch app's files, all of them adam's own but the model. */
-function scratchFiles(): Record<string, string> {
+/**
+ * The scratch app's files, all of them adam's own but the model.
+ *
+ * A mock model is an object, so eve loads the scratch agent.ts again when the
+ * server starts, which it does not do for adam's model ID. adam's agent.ts
+ * stops on a setting that differs from its build, so an app that is to be
+ * started with the other setting leaves it out, and the channel answers as it
+ * does on a deployment.
+ */
+function scratchFiles({
+  adamsAgent,
+}: {
+  adamsAgent: boolean;
+}): Record<string, string> {
   const files: Record<string, string> = {};
   // adam's own tool files, re-exported from where they are.
   for (const tool of perCaller) {
@@ -58,9 +71,12 @@ function scratchFiles(): Record<string, string> {
   }
   files["agent/instructions.md"] = "A test agent.\n";
   // adam's agent definition with only the model replaced.
+  const base = adamsAgent
+    ? `import adam from ${adamFile("agent/agent.ts")};`
+    : "const adam = {};";
   files["agent/agent.ts"] = `import { defineAgent } from "eve";
 import { mockModel } from "eve/evals";
-import adam from ${adamFile("agent/agent.ts")};
+${base}
 
 export default defineAgent({
   ...adam,
@@ -74,13 +90,12 @@ export default defineAgent({
   // open deployment. The rate limiter is left out: it needs Upstash.
   files["agent/channels/eve.ts"] = `import { none } from "eve/channels/auth";
 import { eveChannel } from "eve/channels/eve";
-import { BUILT_ALLOW_ANONYMOUS_ACCESS } from "../lib/access-stamp.generated";
-import { refuseMismatchedAccess } from ${adamFile("agent/lib/access-stamp.ts")};
+import { refuseMismatchedAccess } from ${adamFile("agent/lib/access-guard.ts")};
 import { vercelSignIn } from ${adamFile("agent/lib/vercel-sign-in.ts")};
 
 export default eveChannel({
   auth: [
-    refuseMismatchedAccess(BUILT_ALLOW_ANONYMOUS_ACCESS, {
+    refuseMismatchedAccess({
       ALLOW_ANONYMOUS_ACCESS: process.env.ALLOW_ANONYMOUS_ACCESS === "true",
     }),
     vercelSignIn({
@@ -96,15 +111,17 @@ export default eveChannel({
 
 /** The environment a scratch app runs in, under one state of the setting. */
 function environment(allowAnonymousAccess: "true" | "false") {
-  return {
-    ...process.env,
-    ...validEnv,
-    // Under vitest's NODE_ENV=test eve swaps every authored model for its
-    // own bootstrap model, which does not report the tools.
-    NODE_ENV: "production",
-    ALLOW_ANONYMOUS_ACCESS: allowAnonymousAccess,
-    TEST_ISSUER: vercel.issuer,
-  };
+  return withBuildAccess(
+    {
+      ...process.env,
+      ...validEnv,
+      // Under vitest's NODE_ENV=test eve swaps every authored model for its
+      // own bootstrap model, which does not report the tools.
+      NODE_ENV: "production",
+      TEST_ISSUER: vercel.issuer,
+    },
+    allowAnonymousAccess,
+  );
 }
 
 /**
@@ -117,7 +134,7 @@ function deploy(input: {
 }): Promise<ScratchApp> {
   return deployScratchApp({
     name: "caller-tools",
-    files: scratchFiles(),
+    files: scratchFiles({ adamsAgent: input.built === input.started }),
     built: environment(input.built),
     started: environment(input.started),
   });
@@ -250,9 +267,9 @@ describe("tools per caller, on a deployment open to anonymous callers", () => {
   });
 });
 
-// agent/agent.ts stamps the setting it is built with into
-// agent/lib/access-stamp.generated.ts, and the channel refuses every request
-// when the process starts with another value (refuseMismatchedAccess). The
+// A build bundles the setting it was made with as a constant
+// (agent/lib/access-guard.ts), and the channel refuses every request when the
+// process starts with another value (refuseMismatchedAccess). The
 // dangerous disagreement is an agent built closed, with eve's default tools
 // compiled in, started open: without the refusal, anonymous callers would be
 // admitted. These pin both directions for both callers, so an upgrade that

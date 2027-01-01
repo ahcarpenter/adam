@@ -153,8 +153,8 @@ npx eve remote connect --url https://adam-umber.vercel.app
   minutes; and the whole Vitest suite at 95% project and patch coverage through Codecov
   after every push to main, recorded per commit. See
   [How CI checks a change](CONTRIBUTING.md#how-ci-checks-a-change).
-- **Dependency automation** - Renovate, with the OpenTelemetry packages held on the
-  SDK 2 line that eve 1.5 bundles.
+- **Dependency automation** - Renovate, with the OpenTelemetry packages updated
+  together.
 - **Evals** - deterministic eval suites under `evals/`, reporting to their own
   Braintrust project.
 
@@ -187,7 +187,7 @@ itself.
 pnpm check          # every CI gate, as main's CI runs it (run before a pull request)
 pnpm check:rules    # the gates before the tests: lint, format, tsc, eve build, Knip
 pnpm dev            # eve dev (terminal UI; server on http://127.0.0.1:2000)
-pnpm build          # eve build, from its own copy of the project
+pnpm build          # eve build
 pnpm start          # eve start (serve the built app)
 pnpm build:check    # compile-only eve build with CI's placeholder environment
 pnpm typecheck      # tsc
