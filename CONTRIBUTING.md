@@ -137,7 +137,7 @@ enable symlinks (Developer Mode) and clone with `git clone -c core.symlinks=true
 
 | What        | Where                                                                       | From                                                              |
 | ----------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| MCP servers | [`.mcp.json`](.mcp.json), [`.codex/config.toml`](.codex/config.toml)        | Vercel, Braintrust, PostHog                                       |
+| MCP servers | [`.mcp.json`](.mcp.json), [`.codex/config.toml`](.codex/config.toml)        | Vercel, Braintrust, PostHog, Upstash                              |
 | Plugin      | [`.claude/settings.json`](.claude/settings.json)                            | [`vercel/vercel-plugin`](https://github.com/vercel/vercel-plugin) |
 | Skills      | [`.agents/skills/`](.agents/skills), [`skills-lock.json`](skills-lock.json) | PostHog, Vercel and Upstash: see [Agent skills](#agent-skills)    |
 
@@ -146,17 +146,17 @@ nothing here is placed there.
 
 #### MCP servers
 
-`.mcp.json` registers three hosted MCP servers that sign in through the browser:
-`vercel`, `braintrust`, and `posthog`.
+`.mcp.json` registers four hosted MCP servers that sign in through the browser:
+`vercel`, `braintrust`, `posthog`, and `upstash`.
 
-Codex reads the same three servers from `.codex/config.toml`, which you keep in step with
+Codex reads the same four servers from `.codex/config.toml`, which you keep in step with
 `.mcp.json` by hand. Codex loads a project's `.codex/config.toml` only after you trust the
 project, so until you do, `codex mcp list` omits these servers. Once trusted, sign in with
 `codex mcp login <name>`.
 
 - **Approval:** Claude Code asks you to approve each server the first time you start
   `claude` in a checkout. Approvals are stored on your machine, not in the repository,
-  so a fork or a fresh clone is asked again for all three. Approve only the ones you
+  so a fork or a fresh clone is asked again for all four. Approve only the ones you
   use; `claude mcp reset-project-choices` clears your answers.
 - **Sign-in:** every server authenticates with OAuth, and nothing secret is committed.
   Sign in to each one separately: run `/mcp`, select the server, choose
@@ -166,9 +166,6 @@ project, so until you do, `codex mcp list` omits these servers. Once trusted, si
 - **No keys in `.mcp.json`:** a server that needs a key or token does not belong in a
   committed file. Add a server like that to your own config with
   `claude mcp add --scope local`, which stores it in `~/.claude.json`.
-- **Upstash is not registered here:** adam uses Upstash, and Upstash's hosted MCP server
-  signs in through the browser too. To add it for yourself in this project, run
-  `claude mcp add --scope local --transport http upstash https://mcp.upstash.com/mcp`.
 - **Generic endpoints:** each URL is the provider's generic one because this is a
   template: a URL tied to one team, project, or region would tie every fork to it. Keep
   a scoped URL in your own config the same way. A local entry with the same name takes
@@ -223,6 +220,17 @@ error tracking, and manage insights and feature flags.
 - One connection is one account, with one active organization and project.
 - To stop an agent writing to your project, add a local entry named `posthog` with
   `https://mcp.posthog.com/mcp?readonly=true`.
+
+##### `upstash`
+
+Upstash's [MCP server](https://upstash.com/docs/agent-resources/mcp), at
+`https://mcp.upstash.com/mcp`. It reads and writes the Upstash account you sign in to,
+which is where adam keeps its memory, documents and chat history: an agent can inspect
+databases, run Redis commands, and create, change or delete resources.
+
+- When you sign in, you choose your personal account or a team, and whether the
+  connection is read-only. Choose read-only to stop an agent changing your data or your
+  plan.
 
 #### Vercel plugin
 

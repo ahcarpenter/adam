@@ -1,5 +1,5 @@
 # Mirrors .mcp.json for Codex, which reads MCP servers only from TOML.
-# Keep the three servers in step with that file.
+# Keep the four servers in step with that file.
 
 [mcp_servers.vercel]
 url = "https://mcp.vercel.com"
@@ -9,3 +9,6 @@ url = "https://api.braintrust.dev/mcp"
 
 [mcp_servers.posthog]
 url = "https://mcp.posthog.com/mcp"
+
+[mcp_servers.upstash]
+url = "https://mcp.upstash.com/mcp"
