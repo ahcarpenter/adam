@@ -187,7 +187,7 @@ itself.
 pnpm check          # every CI gate, as main's CI runs it (run before a pull request)
 pnpm check:rules    # the gates before the tests: lint, format, tsc, eve build, Knip
 pnpm dev            # eve dev (terminal UI; server on http://127.0.0.1:2000)
-pnpm build          # eve build
+pnpm build          # eve build, from its own copy of the project
 pnpm start          # eve start (serve the built app)
 pnpm build:check    # compile-only eve build with CI's placeholder environment
 pnpm typecheck      # tsc

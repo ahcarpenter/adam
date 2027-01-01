@@ -5,12 +5,17 @@ import { type AuthFn, HttpError } from "eve/channels/auth";
 // The build records the anonymous-access setting it was built with, and the
 // channel refuses every request when this process was started with another
 // value. eve evaluates agent/agent.ts at build time from a cached copy of the
-// project, so the record is written to the project root that `eve build` runs
-// in, and bundled into the channel after this runs.
-export function stampAccessSetting(allowAnonymous: boolean): void {
-  mkdirSync(join(process.cwd(), "agent/lib"), { recursive: true });
+// project, so the record is written to the directory `eve build` runs in, and
+// bundled into the channel after this runs. `pnpm build` runs it in a copy of
+// its own (scripts/isolated-build.ts), and first writes null there: eve bundles
+// the channel once before it evaluates agent.ts, which needs the file to exist.
+export function stampAccessSetting(
+  allowAnonymous: boolean | null,
+  appRoot: string = process.cwd(),
+): void {
+  mkdirSync(join(appRoot, "agent/lib"), { recursive: true });
   writeFileSync(
-    join(process.cwd(), "agent/lib/access-stamp.generated.ts"),
+    join(appRoot, "agent/lib/access-stamp.generated.ts"),
     `// Written by the build from ALLOW_ANONYMOUS_ACCESS. Do not edit.\nexport const BUILT_ALLOW_ANONYMOUS_ACCESS: boolean | null = ${allowAnonymous};\n`,
   );
 }

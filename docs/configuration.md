@@ -407,6 +407,14 @@ Before turning it on:
   `access_setting_mismatch`.
   That includes the dangerous case, an agent built with `false`, default tools compiled
   in, and started with `true`.
+- **Builds that run at once keep their own setting.** `pnpm build` reads the setting
+  when it starts and compiles from its own copy of the project under `.eve/`, so
+  another build, a dev server or a commit check cannot change it. Builds take turns
+  only to make that copy, then compile side by side, and the one that finishes last
+  leaves its output in `.output`. Running `eve build` yourself skips the copy: run one
+  at a time in a folder, and not beside `eve dev` with another setting. A build that
+  was killed while copying leaves `.eve/build.lock`; the next build says to delete it.
+  On Vercel each build already has its own machine.
 - **The rate limit is 20 messages a minute per address.** The limiter follows the
   mismatch check and comes before the sign-in entries, so it applies to anonymous callers
   before `none()` accepts them, and the 21st message inside a minute gets a `403`. It counts `POST`s, so one

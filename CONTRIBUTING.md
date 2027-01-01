@@ -65,6 +65,10 @@ has no sandbox, and its first sandbox tool call fails asking you to start Docker
 rebuild. Run `pnpm build --skip-sandbox-prewarm` for a compile-only check, which is what
 CI runs. Do not deploy output built that way: it may not be able to start its sandbox.
 
+Off Vercel, `pnpm build` and `pnpm build:check` compile from a copy of the project under
+`.eve/build-copies/`, so builds that run at once do not share files
+([`scripts/isolated-build.ts`](scripts/isolated-build.ts)).
+
 See [docs/configuration.md](docs/configuration.md) for the environment variables and
 [docs/observability.md](docs/observability.md) for how the telemetry is wired.
 
